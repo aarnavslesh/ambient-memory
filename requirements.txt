@@ -1,0 +1,11 @@
+# Ambient Memory — direct runtime dependencies
+# Install:  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+#
+# ultralytics pulls torch, torchvision, numpy, pillow, pyyaml automatically.
+
+ultralytics>=8.3.0      # YOLO-World model + open-vocabulary detection
+opencv-python>=4.10.0   # webcam capture + frame drawing (cv2)
+certifi                 # root CAs for python.org builds (CLIP weight download)
+clip @ git+https://github.com/openai/CLIP.git   # openai/CLIP — situational family re-classification
+fastapi>=0.110          # Phase 4 API server over memory.db
+uvicorn[standard]>=0.29 # ASGI server for the API

@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Model weights (auto-downloaded on first run; ~26 MB + 353 MB CLIP)
+*.pt
+weights/
+
+# macOS
+.DS_Store
+
+# Freebuff working dir
+.freebuff/
+
+# Runtime artifacts
+memory.db
+*.db
+.env
+.env.*
+node_modules/
+__pycache__/
+.DS_Store
+*.log
+*.zip
+*.zip

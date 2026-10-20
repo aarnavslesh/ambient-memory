@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+@theme {
+  --font-family-sans: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --font-family-mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+
+  --color-ink: #16130e;
+  --color-bone: #f3ede4;
+  --color-ash: #8b8376;
+  --color-coal: #221d17;
+  --color-card: #221d17;
+  --color-sidebar: #1a1612;
+
+  --color-signal: #ffb454;
+  --color-acid: #d6ff3e;
+
+  --color-primary: #ffb454;
+  --color-primary-foreground: #161009;
+  --color-secondary: #2b261d;
+  --color-secondary-foreground: #f3ede4;
+  --color-accent: #3a3226;
+  --color-accent-foreground: #f3ede4;
+  --color-muted: #2b261d;
+  --color-muted-foreground: #8b8376;
+  --color-background: #16130e;
+  --color-foreground: #f3ede4;
+  --color-popover: #221d17;
+  --color-popover-foreground: #f3ede4;
+  --color-border: #000000;
+  --color-input: #2b261d;
+  --color-ring: #ffb454;
+
+  --color-card-foreground: #f3ede4;
+
+  --color-destructive: #ff5a5a;
+  --color-destructive-foreground: #ffffff;
+
+  --spacing: 0.25rem;
+}
+
+* {
+  border-color: var(--color-border);
+}
+
+html,
+body {
+  background-color: var(--color-ink);
+  color: var(--color-bone);
+}
+
+body {
+  font-family: var(--font-family-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tnum {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-ash);
+}
+
+.neo-panel {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+.neo-panel::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.neo-panel::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.neo-panel::-webkit-scrollbar-thumb {
+  background-color: var(--color-border);
+  border-radius: 0;
+}
+
+/* Focus ring that matches the neobrutal palette even without dark mode toggling on. */
+:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+/* Sonner toast styling tuned for the dark neobrutal palette. */
+.toast {
+  border-radius: 0;
+  border: 2px solid var(--color-border);
+  box-shadow: 4px 4px 0 0 var(--color-border);
+}
+
+.toast memset {
+  background-color: var(--color-coal);
+  color: var(--color-bone);
+  border: none;
+  box-shadow: none;
+}

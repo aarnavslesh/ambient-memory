@@ -1,0 +1,118 @@
+/** Shared types for the Ambient Memory backend contract (FastAPI at 127.0.0.1:8000). */
+
+export interface Health {
+  status?: string;
+  db?: string;
+  [key: string]: unknown;
+}
+
+export interface Stats {
+  total_detections: number;
+  unique_objects: number;
+  most_frequent: string;
+  most_frequent_count: number;
+  first_detection: string | null;
+  last_detection: string | null;
+}
+
+export interface Detection {
+  id: string;
+  label: string;
+  confidence: number | null;
+  /** Local wall-clock string, "YYYY-MM-DD HH:mm:ss" */
+  timestamp: string;
+  zone: string | null;
+}
+
+export interface Appearance {
+  label: string;
+  first_seen: string;
+  last_seen: string;
+  left_at: string | null;
+  zone_first: string;
+  zone_last: string;
+  times_seen: number;
+  avg_conf: number | null;
+}
+
+export interface Zone {
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface DetectionQuery {
+  limit?: number;
+  label?: string;
+  since?: string;
+}
+
+export interface AppearanceQuery {
+  limit?: number;
+  label?: string;
+  active?: boolean;
+  merged?: boolean;
+}
+
+/** Where an object is usually seen, per (label, zone) pair. */
+export interface Hotzone {
+  label: string;
+  zone: string;
+  sightings: number;
+  weighted_sightings: number;
+  last_seen: string | null;
+  first_seen: string | null;
+  avg_conf: number | null;
+  typical_box: [number, number, number, number] | null;
+  zone_x: number;
+  zone_y: number;
+  zone_w: number;
+  zone_h: number;
+}
+
+/** Active objects currently in the frame, with present zone. */
+export interface ActiveObject {
+  label: string;
+  first_seen: string;
+  last_seen: string;
+  left_at: string | null;
+  zone: string;
+  times_seen: number;
+  avg_conf: number | null;
+}
+
+/** A softly-worded 'where is this object likely to be?' prediction. */
+export interface RoomHotzone {
+  label: string;
+  current_room: string | null;
+  likely_zone: string;
+  likely_room: string | null;
+  likely_location: string;
+  not_visible_now: boolean;
+  confidence_class: "high" | "medium" | "low";
+  evidence: string[];
+  top_hotzone: Hotzone;
+}
+
+/** Common room vocabulary for the current-room control. */
+export interface RoomsResponse {
+  rooms: string[];
+}
+
+/** The data interface both the real HTTP backend and the local simulator implement. */
+export interface Backend {
+  health(): Promise<Health>;
+  stats(): Promise<Stats>;
+  detections(query?: DetectionQuery): Promise<Detection[]>;
+  appearances(query?: AppearanceQuery): Promise<Appearance[]>;
+  search(label: string): Promise<Detection[]>;
+  zones(): Promise<Zone[]>;
+  createZone(zone: Zone): Promise<void>;
+  deleteZone(name: string): Promise<void>;
+  hotzones(label?: string, useAppearances?: boolean): Promise<Hotzone[]>;
+  activeNow(): Promise<ActiveObject[]>;
+  roomHotzone(label: string, currentRoom?: string | null, useAppearances?: boolean): Promise<RoomHotzone | null>;
+  rooms(): Promise<RoomsResponse>;
+}
