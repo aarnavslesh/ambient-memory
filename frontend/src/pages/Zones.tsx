@@ -71,7 +71,7 @@ export function Zones() {
             size="sm"
             onClick={startCreate}
             disabled={creating}
-            className="rounded-none"
+            className="rounded-lg"
           >
             <Plus className="size-3.5 shrink-0" />
             New zone
@@ -98,7 +98,7 @@ export function Zones() {
             "Define zones once and the diary will show where objects appeared as readable place names instead of raw coordinates. Click “New zone” to draw one on the camera grid."
           }
           action={
-            <Button type="button" variant="outline" size="sm" onClick={startCreate} className="rounded-none">
+            <Button type="button" variant="outline" size="sm" onClick={startCreate} className="rounded-lg">
               <Plus className="size-3.5 shrink-0" />
               New zone
             </Button>
@@ -126,7 +126,7 @@ export function Zones() {
                     variant="ghost"
                     size="icon-sm"
                     onClick={() => confirmDelete(zone.name)}
-                    className="rounded-none text-ash hover:text-destructive"
+                    className="rounded-lg text-ash hover:text-destructive"
                     title={`Delete “${zone.name}”`}
                   >
                     <Trash2 className="size-3.5" />
@@ -150,7 +150,7 @@ export function Zones() {
                 variant="outline"
                 size="sm"
                 onClick={cancelCreate}
-                className="rounded-none"
+                className="rounded-lg"
               >
                 Cancel
               </Button>
@@ -159,7 +159,7 @@ export function Zones() {
                 size="sm"
                 onClick={commit}
                 disabled={!name.trim()}
-                className="rounded-none"
+                className="rounded-lg"
               >
                 Save zone
               </Button>
@@ -210,7 +210,7 @@ export function Zones() {
                 variant="outline"
                 size="sm"
                 onClick={() => setDeleteTarget(null)}
-                className="rounded-none"
+                className="rounded-lg"
               >
                 Cancel
               </Button>
@@ -219,7 +219,7 @@ export function Zones() {
                 variant="destructive"
                 size="sm"
                 onClick={remove}
-                className="rounded-none"
+                className="rounded-lg"
               >
                 Delete
               </Button>

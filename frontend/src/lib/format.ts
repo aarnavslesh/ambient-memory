@@ -46,3 +46,22 @@ export function formatDateTime(ts: string): string {
 function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
+
+/** Relative "time since" text: "just now" / "8 min ago" / "5 hours ago".
+ *  Stale sightings should read obviously old, never like a fresh fact.
+ */
+export function relTime(ts: string, now = new Date()): string {
+  if (!ts) return "";
+  const p = parseApiTime(ts);
+  if (!p) return ts;
+  const then = new Date(p.y, p.mo, p.d, p.h, p.mi, p.s).getTime();
+  const diffMs = now.getTime() - then;
+  if (diffMs < 0) return "just now";
+  const min = Math.floor(diffMs / 60_000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} minute${min === 1 ? "" : "s"} ago`;
+  const hrs = Math.floor(min / 60);
+  if (hrs < 24) return `${hrs} hour${hrs === 1 ? "" : "s"} ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+}

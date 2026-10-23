@@ -9,6 +9,10 @@ Run:  .venv/bin/python phase4_api.py          # serves http://127.0.0.1:8000
 Docs: http://127.0.0.1:8000/docs (Swagger UI, auto-generated)
 """
 import time
+import os
+import sys
+import json
+import threading
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +20,21 @@ from pydantic import BaseModel
 
 import phase3_database as db
 import phase3_hotzones as hz
+
+# PID file the detector writes to so the API can track it
+DETECTOR_PID_FILE = "/tmp/ambient_detector.pid"
+# Heartbeat status file: writer runs in the detector; reader is the API + UI
+DETECTOR_STATUS_FILE = "/tmp/ambient_detector_status.json"
+def _is_detector_running() -> bool:
+    """Check whether the detector process (as recorded by its PID file) is still alive."""
+    if not os.path.exists(DETECTOR_PID_FILE):
+        return False
+    try:
+        pid = int(open(DETECTOR_PID_FILE).read().strip())
+        os.kill(pid, 0)  # signal 0 = exists check, doesn't send a signal
+        return True
+    except (ValueError, ProcessLookupError, PermissionError):
+        return False
 
 app = FastAPI(title="Ambient Memory API", version="0.1.1")
 
@@ -28,12 +47,59 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# When the detector exits, auto-shut down the API so the user doesn't
+# have to manually kill it. Starts the monitor on uvicorn startup.
+_shutdown_requested = False
+
+def _monitor_detector_exit():
+    global _shutdown_requested
+    while not _shutdown_requested:
+        if not _is_detector_running():
+            print("[api] Detector process no longer running — shutting down API.")
+            _shutdown_requested = True
+            # Schedule shutdown after a brief delay so any in-flight requests can complete
+            threading.Timer(2.0, _request_api_shutdown).start()
+            break
+        import time as _time
+        _time.sleep(2.0)
+
+
+def _request_api_shutdown():
+    """Request the FastAPI process to shut down cleanly."""
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    # Start the monitor thread when the API server starts running.
+    # This way the API can be imported without immediately shutting down,
+    # but the monitor activates as soon as uvicorn begins serving.
+    monitor = threading.Thread(target=_monitor_detector_exit, daemon=True)
+    monitor.start()
+    
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+
 
 @app.get("/health")
 def health():
     return {"status": "ok",
             "time": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),
             "database": db.DB_PATH}
+
+
+@app.get("/detector-status")
+def detector_status():
+    """Read the detector's heartbeat status file.
+
+    Returns whether the detector is actively scanning, its current FPS,
+    object count, and the labels it's currently tracking.
+    """
+    try:
+        with open(DETECTOR_STATUS_FILE, "r") as f:
+            status = json.load(f)
+        return status
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {"is_active": False, "fps": 0.0, "objects": 0, "labels": []}
 
 
 @app.get("/stats")
@@ -70,9 +136,12 @@ def appearances(limit: int = 50, label: str | None = None,
 
 
 @app.get("/search")
-def search(label: str = Query(..., min_length=1)):
-    """Find detections whose label contains `label` (partial, case-insensitive)."""
-    return db.search_by_label(label)
+def search(label: str = Query(..., min_length=1), since: str | None = Query(default=None)):
+    """Find detections whose label contains `label` (partial, case-insensitive).
+
+    If `since` is given, only return detections at or after that timestamp.
+    """
+    return db.search_by_label(label, since)
 
 
 @app.get("/zones")

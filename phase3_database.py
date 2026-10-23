@@ -74,7 +74,16 @@ CREATE TABLE IF NOT EXISTS zones (
 
 def get_connection():
     """Open a connection to memory.db (creates the file if needed)."""
-    return sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH)
+    # Wait briefly for the writer (or a reader) instead of failing instantly
+    # with 'database is locked' — the detector writes while the API reads.
+    conn.execute("PRAGMA busy_timeout = 3000")
+    return conn
+
+
+# The schema script is expensive to run under concurrent reads/writes; it only
+# needs to happen once per process. Everything after this is a no-op check.
+_SCHEMA_READY = False
 
 
 def _now():
@@ -140,16 +149,20 @@ def _grid_zone(fx, fy):
     return f"{row}-{col}"
 
 
-def zone_for_box(box, frame_shape=None):
+def zone_for_box(box, frame_shape=None, zones=None):
     """Human-friendly zone for a box: the smallest named zone containing its
-    center, else an automatic grid zone name. Never returns raw coordinates."""
+    center, else an automatic grid zone name. Never returns raw coordinates.
+
+    `zones` lets batch callers pass a pre-fetched get_zones() list so a
+    per-row loop doesn't reopen the database for every row.
+    """
     w = frame_shape[1] if frame_shape else DEFAULT_FRAME_W
     h = frame_shape[0] if frame_shape else DEFAULT_FRAME_H
     cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
     fx, fy = cx / w, cy / h
 
     best, best_area = None, None
-    for z in get_zones():
+    for z in (zones if zones is not None else get_zones()):
         if z["nx1"] <= fx <= z["nx2"] and z["ny1"] <= fy <= z["ny2"]:
             area = (z["nx2"] - z["nx1"]) * (z["ny2"] - z["ny1"])
             if best is None or area < best_area:
@@ -318,11 +331,20 @@ def get_appearances(label=None, active_only=False, limit=100, merged=True):
 
 
 def create_database():
-    """Create memory.db and the tables if they don't exist."""
+    """Create memory.db and the tables if they don't exist.
+
+    Runs the schema script at most once per process — callers call this on
+    every read, and re-running executescript while the detector is writing
+    caused 'database is locked' storms and multi-second stalls.
+    """
+    global _SCHEMA_READY
+    if _SCHEMA_READY:
+        return
     conn = get_connection()
     try:
         conn.executescript(_SCHEMA)
         conn.commit()
+        _SCHEMA_READY = True
     finally:
         conn.close()
 
@@ -373,10 +395,11 @@ def get_recent_detections(limit=50):
         conn.close()
 
 
-def search_by_label(label):
+def search_by_label(label, since: str | None = None):
     """Find detections whose label contains `label` (case-insensitive).
 
     `%` and `_` in the search term are treated literally.
+    If `since` is given, only return detections at or after that timestamp.
     """
     create_database()
     escaped = label.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -384,12 +407,21 @@ def search_by_label(label):
     conn = get_connection()
     try:
         conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            """SELECT * FROM detections
-               WHERE label LIKE ? ESCAPE '\\' COLLATE NOCASE
-               ORDER BY id DESC""",
-            (f"%{escaped}%",),
-        ).fetchall()
+        if since:
+            rows = conn.execute(
+                """SELECT * FROM detections
+                   WHERE label LIKE ? ESCAPE '\\' COLLATE NOCASE
+                     AND timestamp >= ?
+                   ORDER BY id DESC""",
+                (f"%{escaped}%", since),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """SELECT * FROM detections
+                   WHERE label LIKE ? ESCAPE '\\' COLLATE NOCASE
+                   ORDER BY id DESC""",
+                (f"%{escaped}%",),
+            ).fetchall()
         return [dict(r) for r in rows]
     finally:
         conn.close()

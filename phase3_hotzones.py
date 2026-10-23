@@ -33,10 +33,21 @@ RECENCY_HALF_LIFE_DAYS = 30.0
 
 _NOW = time.time()
 
+# Named zones change rarely (only when the user draws one), so cache the list
+# briefly instead of reopening the DB once per appearance/detection row.
+_zones_cache: tuple[list, float] | None = None
+
+
+def _zones_cached(ttl_s: float = 5.0) -> list:
+    global _zones_cache
+    if _zones_cache is None or time.time() - _zones_cache[1] > ttl_s:
+        _zones_cache = (db.get_zones(), time.time())
+    return _zones_cache[0]
+
 
 def _zone_for_box_from_db(box: tuple[int, int, int, int]) -> str:
     """Frame-zone name for a pixel box, using named zones + grid fallback."""
-    return db.zone_for_box(box)
+    return db.zone_for_box(box, zones=_zones_cached())
 
 
 def _grid_zone(fx: float, fy: float) -> str:
@@ -238,12 +249,37 @@ def get_appearances_hotzones(
     return out
 
 
+def _close_stale_active(max_age_s: float = 300.0) -> None:
+    """Close appearances the detector never got to log an exit for.
+
+    When the detector is killed (or crashes) mid-run, its open appearance rows
+    keep `left_at = NULL` forever, so they're counted as "in view right now"
+    even hours later. Anything not updated for 5 minutes is no longer in front
+    of the camera, so stamp `left_at = last_seen` for it. Live rows refresh
+    `last_seen` every scan (~10x/s), so genuine current objects are never
+    touched.
+    """
+    cutoff = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() - max_age_s))
+    conn = db.get_connection()
+    try:
+        changed = conn.execute(
+            "UPDATE appearances SET left_at = last_seen "
+            "WHERE left_at IS NULL AND last_seen < ?",
+            (cutoff,),
+        ).rowcount
+        if changed:
+            conn.commit()
+    finally:
+        conn.close()
+
+
 def get_active_now(limit: int = 120) -> list[dict]:
     """Objects currently in view (active appearances), with their current zone.
 
     Shape is a slim version of an appearance row with a current zone attached,
     suitable for the 'is X visible right now?' check the hotzone view uses.
     """
+    _close_stale_active()
     rows = db.get_appearances(active_only=True, limit=limit, merged=True)
     out = []
     for a in rows:

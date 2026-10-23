@@ -23,7 +23,7 @@ export function NeoEmpty({
       )}
     >
       {icon && (
-        <div className="flex size-12 items-center justify-center border-2 border-black bg-coal text-ash shadow-[3px_3px_0_0_#000] [&_svg]:size-5">
+        <div className="flex size-12 items-center justify-center border-2 border-black bg-coal text-ash shadow-[3px_3px_0_0_rgba(0,0,0,0.55)] [&_svg]:size-5">
           {icon}
         </div>
       )}

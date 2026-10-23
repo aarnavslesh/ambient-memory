@@ -78,7 +78,7 @@ export function Diary() {
             {appearances.map((a) => (
               <div
                 key={`${a.label}-${a.first_seen}-${a.last_seen}`}
-                className="flex items-start gap-4 border-2 border-black/50 rounded-sm bg-coal/60 px-4 py-3 last:border-b-0"
+                className="flex items-start gap-4 border-2 border-black/50 rounded-md bg-coal/60 px-4 py-3 last:border-b-0"
               >
                 <div className="shrink-0 pt-1">
                   <LabelChip label={a.label} />

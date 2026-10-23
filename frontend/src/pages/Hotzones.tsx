@@ -60,7 +60,7 @@ function HotzoneRowMark({
   return (
     <div
       className={cn(
-        "flex items-start gap-3 rounded-sm border-2 border-black/50 bg-coal/70 px-4 py-3",
+        "flex items-start gap-3 rounded-md border-2 border-black/50 bg-coal/70 px-4 py-3",
         top && "border-acid/40 bg-coal",
         isActive && "ring-1 ring-acid/60",
       )}
@@ -128,7 +128,7 @@ function HeatmapLegend() {
           {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
             <span
               key={i}
-              className="size-3 rounded-sm bg-[hsl(42_85%_52%)] opacity-30"
+              className="size-3 rounded-md bg-[hsl(42_85%_52%)] opacity-30"
               style={{
                 opacity: 0.15 + (i / 9) * 0.8,
               }}
@@ -141,11 +141,11 @@ function HeatmapLegend() {
         <span
           className={cn(
             "flex size-2 rounded-full",
-            "bg-acd097 shadow-[2px_2px_0_0_#000]",
+            "bg-acd097 shadow-[2px_2px_0_0_rgba(0,0,0,0.55)]",
           )}
         />
         <span className="text-ash/70">named zone</span>
-        <span className="ml-2 flex size-2 rounded-full bg-[#3a3226] shadow-[2px_2px_0_0_#000]" />
+        <span className="ml-2 flex size-2 rounded-full bg-[#3a3226] shadow-[2px_2px_0_0_rgba(0,0,0,0.55)]" />
         <span className="text-ash/70">auto grid zone</span>
       </div>
     </div>
@@ -168,7 +168,7 @@ function PredictionCard({
   };
 
   return (
-    <div className="rounded-sm border-2 border-black bg-coal p-4">
+    <div className="rounded-md border-2 border-black bg-coal p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -252,7 +252,7 @@ function PredictionCard({
           size="icon-sm"
           onClick={() => setExpanded((v) => !v)}
           title={expanded ? "Show less" : "Show how this guess is made"}
-          className="rounded-none shrink-0"
+          className="rounded-lg shrink-0"
         >
           {expanded ? (
             <ChevronDown className="size-3.5" />
@@ -297,9 +297,9 @@ function PredictionCard({
                 onClick={() => handleRoomClick(prediction.current_room ?? "")}
                 disabled={!prediction.current_room}
                 className={cn(
-                  "rounded-sm border-2 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide transition-all",
+                  "rounded-md border-2 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide transition-all",
                   prediction.current_room
-                    ? "border-acid bg-acid/10 text-acid shadow-[2px_2px_0_0_#000]"
+                    ? "border-acid bg-acid/10 text-acid shadow-[2px_2px_0_0_rgba(0,0,0,0.55)]"
                     : "border-black/50 bg-coal text-ash hover:border-black hover:text-bone",
                 )}
               >
@@ -308,7 +308,7 @@ function PredictionCard({
               <button
                 type="button"
                 onClick={() => onRoomChange(null)}
-                className="rounded-sm border-2 border-black/50 bg-coal px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-ash hover:border-black hover:text-bone transition-all"
+                className="rounded-md border-2 border-black/50 bg-coal px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-ash hover:border-black hover:text-bone transition-all"
               >
                 unset
               </button>
@@ -584,7 +584,7 @@ export function Hotzones() {
             variant="outline"
             size="sm"
             onClick={() => setShowAllLabels((v) => !v)}
-            className="rounded-none"
+            className="rounded-lg"
           >
             <Sparkles className="size-3.5 shrink-0" />
             {showAllLabels ? "Show fewer" : "Show all"}
@@ -598,7 +598,7 @@ export function Hotzones() {
               setFilteredPrediction(null);
             }}
             title="Refresh predictions"
-            className="rounded-none"
+            className="rounded-lg"
           >
             <RefreshCw className="size-3.5" />
           </Button>
@@ -641,7 +641,7 @@ export function Hotzones() {
             size="sm"
             onClick={() => changeRoom(null)}
             disabled={!room}
-            className="rounded-none"
+            className="rounded-lg"
           >
             unset
           </Button>
@@ -696,7 +696,7 @@ export function Hotzones() {
                 {(activeObjects ?? []).map((a) => (
                   <span
                     key={a.label}
-                    className="inline-flex items-center gap-1.5 rounded-sm border-2 border-acid/60 bg-acid/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-acid shadow-[2px_2px_0_0_#000]"
+                    className="inline-flex items-center gap-1.5 rounded-md border-2 border-acid/60 bg-acid/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-acid shadow-[2px_2px_0_0_rgba(0,0,0,0.55)]"
                   >
                     {a.label}
                     <span className="text-ash/70 font-normal">({a.zone})</span>

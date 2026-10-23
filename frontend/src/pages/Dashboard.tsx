@@ -21,9 +21,11 @@ export function Dashboard() {
     () => backend.detections({ limit: 50 }),
     2000,
   );
+  // "Active now" is its own backend surface (active appearances), not a
+  // derivative of the detections feed — /detections rows carry no zone.
+  const { data: activeNow } = usePoll(() => backend.activeNow(), 3000);
 
-  const activeCount =
-    detections?.filter((d) => d.zone != null).length ?? 0;
+  const activeCount = activeNow?.length ?? 0;
 
   return (
     <div className="space-y-6">
@@ -62,7 +64,7 @@ export function Dashboard() {
         <StatCard
           label="Active now"
           value={activeCount}
-          sub="currently in a zone"
+          sub="in view right now"
           icon={<Bell />}
           accent="bone"
         />

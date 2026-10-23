@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function useNow(intervalMs = 1000): Date {
   const [now, setNow] = useState(new Date());
@@ -22,24 +22,33 @@ export function usePoll<T>(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
+  // The caller typically passes an inline lambda, which is a NEW function
+  // every render. Keeping the effect dependent on `fn` would tear down and
+  // restart the interval (and refetch immediately) on every state update —
+  // a request storm that starved SQLite and made the detector's writes hit
+  // "database is locked". So: interval lifetime depends only on intervalMs,
+  // and the fn is read through a ref refreshed each render.
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+
   useEffect(() => {
     let mounted = true;
     let timer: ReturnType<typeof setInterval> | null = null;
+    let inFlight = false;
 
     const run = async () => {
-      setLoading(true);
-      setError(null);
+      if (inFlight) return; // never overlap: a slow response must not pile up
+      inFlight = true;
       try {
-        const result = await fn();
-        if (mounted) {
-          setData(result);
-        }
+        const result = await fnRef.current();
+        if (mounted) setData(result);
       } catch (err) {
+        if (mounted) setError(err instanceof Error ? err : new Error(String(err)));
+      }      finally {
+        inFlight = false;
         if (mounted) {
-          setError(err instanceof Error ? err : new Error(String(err)));
-        }
-      } finally {
-        if (mounted) {
+          // Only the initial run flips the spinner on; later refreshes keep
+          // the previous data visible instead of blinking.
           setLoading(false);
         }
       }
@@ -71,7 +80,7 @@ export function usePoll<T>(
       stop();
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [fn, intervalMs]);
+  }, [intervalMs]);
 
   return { data, loading, error };
 }

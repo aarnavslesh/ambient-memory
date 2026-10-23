@@ -2,6 +2,7 @@ import cv2
 import threading
 import time
 import os
+import json
 import certifi
 from collections import deque
 
@@ -491,10 +492,30 @@ def process_detections(frame, found, conf_thresh):
     return update_smoothing(found)
 
 
+DETECTOR_STATUS_FILE = "/tmp/ambient_detector_status.json"
+
+def _write_detector_status():
+    """Write a tiny JSON status file so the API / UI can report "actively scanning."""""
+    labels = list(dict.fromkeys(label for *_, label, _ in dets)) if "dets" in dir() else []
+    try:
+        status = {
+            "is_active": True,
+            "fps": round(scan_rate, 1) if "scan_rate" in dir() else 0.0,
+            "objects": len(dets) if "dets" in dir() else 0,
+            "last_detection": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),
+            "labels": labels,
+        }
+        with open(DETECTOR_STATUS_FILE, "w") as f:
+            json.dump(status, f)
+    except Exception:
+        pass  # best-effort only
+
+
 def scan_worker():
     """Background thread: scans the latest frame at up to SCAN_RATE_HZ."""
     global scan_rate
     min_interval = 1.0 / SCAN_RATE_HZ
+    import json
 
     while not stop_event.is_set():
         start = time.time()
@@ -504,6 +525,7 @@ def scan_worker():
 
         if frame is not None:
             run_scan(frame.copy())
+            _write_detector_status()
 
         elapsed = time.time() - start
         with scan_lock:
@@ -702,10 +724,19 @@ def open_camera(timeout=8.0):
     return None, "denied"
 
 
+PID_FILE = "/tmp/ambient_detector.pid"
+
+def _write_pid():
+    """Write our PID to a file so the API can track us."""
+    with open(PID_FILE, "w") as f:
+        f.write(str(os.getpid()))
+
+
 def main():
     global latest_frame, clahe_enabled, zone_mode, zone_drag, zone_pending
 
     print("Starting Ambient Memory...")
+    _write_pid()
     print("Opening camera...")
     cap, cam_status = open_camera()
     if cap is None:
@@ -785,6 +816,28 @@ def main():
             print_status(dets, fps, scans)
 
         cv2.imshow(WINDOW_NAME, frame)
+        # Draw heartbeat indicator: a small green pulse when the detector
+        # is actively scanning (writes /tmp/ambient_detector_status.json).
+        try:
+            with open(DETECTOR_STATUS_FILE, "r") as f:
+                status = json.load(f)
+            if status.get("is_active"):
+                h, w = frame.shape[:2]
+                # Small green pulse in top-left corner
+                pulse_size = 12
+                cv2.rectangle(frame, (0, 0), (pulse_size, pulse_size), (0, 200, 0), -1)
+                cv2.putText(frame, "L", (3, 12),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 0), 1)
+                # FPS tiny tag
+                cv2.putText(frame, f"{status.get('fps', 0):.1f}fps",
+                            (pulse_size + 4, 12),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.3, (0, 0, 0), 1)
+                # Object count
+                cv2.putText(frame, f"{status.get('objects', 0)}",
+                            (pulse_size + 4 + 25, 12),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.3, (0, 0, 0), 1)
+        except Exception:
+            pass  # best-effort visual only
         key = cv2.waitKey(1) & 0xFF
         if key == ord('q'):
             break
@@ -810,6 +863,11 @@ def main():
             zone_mode = False
             prompt_zone_name(rect, frame.shape)
 
+    # Clean up PID file on exit
+    try:
+        os.remove(PID_FILE)
+    except FileNotFoundError:
+        pass
     stop_event.set()
     cap.release()
     cv2.destroyAllWindows()

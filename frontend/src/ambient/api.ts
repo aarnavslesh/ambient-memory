@@ -16,6 +16,13 @@ import type {
 /** Local detector API — FastAPI, CORS open, no auth (localhost only). */
 export const API_BASE = "http://127.0.0.1:8000";
 
+/** Detector frame the backend stores zone coordinates against (pixels). */
+const FRAME_W = 1280;
+const FRAME_H = 720;
+/** Camera-space canvas the UI draws zones in (see components/ambient/ZoneCanvas.tsx). */
+const CAM_W = 640;
+const CAM_H = 480;
+
 /** Local-only current-room setting persisted in browser localStorage. */
 export const CURRENT_ROOM_KEY = "ambient-current-room";
 
@@ -55,7 +62,7 @@ const asArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 async function fetchJson<T>(
   path: string,
   init?: RequestInit,
-  timeoutMs = 4000,
+  timeoutMs = 8000,
 ): Promise<T> {
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
@@ -92,12 +99,25 @@ function toQuery(params: object): string {
 
 export function normalizeDetection(raw: unknown): Detection {
   const d = (raw ?? {}) as Record<string, unknown>;
+  // Raw DB rows carry a pixel box + frame size; keep it when present so the
+  // Find flow can draw the bounding box on the camera frame.
+  const x1 = asNumber(d.x1);
+  const y1 = asNumber(d.y1);
+  const x2 = asNumber(d.x2);
+  const y2 = asNumber(d.y2);
+  const fw = asNumber(d.frame_width) ?? asNumber(d.frame_w) ?? 1280;
+  const fh = asNumber(d.frame_height) ?? asNumber(d.frame_h) ?? 720;
+  const box =
+    x1 != null && y1 != null && x2 != null && y2 != null && fw > 0 && fh > 0
+      ? { x1, y1, x2, y2, frame_w: fw, frame_h: fh }
+      : undefined;
   return {
     id: asString(d.id) || asString(d.detection_id) || `${asString(d.label)}-${asString(d.timestamp)}`,
     label: asString(d.label) || asString(d.object) || asString(d.class) || "unknown",
     confidence: asNumber(d.confidence) ?? asNumber(d.score),
     timestamp: asString(d.timestamp) || asString(d.time) || asString(d.detected_at),
     zone: asStringOrNull(d.zone) ?? asStringOrNull(d.zone_name),
+    box,
   };
 }
 
@@ -129,8 +149,26 @@ export function normalizeAppearance(raw: unknown): Appearance {
 
 export function normalizeZone(raw: unknown): Zone {
   const z = (raw ?? {}) as Record<string, unknown>;
+  const name = asString(z.name) || "zone";
+  // FastAPI /zones returns stored rows as normalized rectangles
+  // {nx1, ny1, nx2, ny2} (0..1 fractions). Convert them into the UI's
+  // 640×480 camera space so previews draw where the detector sees them.
+  if (z.nx1 != null || z.ny1 != null || z.nx2 != null || z.ny2 != null) {
+    const nx1 = asNumber(z.nx1) ?? 0;
+    const ny1 = asNumber(z.ny1) ?? 0;
+    const nx2 = asNumber(z.nx2) ?? nx1;
+    const ny2 = asNumber(z.ny2) ?? ny1;
+    return {
+      name,
+      x: Math.round(nx1 * CAM_W),
+      y: Math.round(ny1 * CAM_H),
+      w: Math.max(0, Math.round((nx2 - nx1) * CAM_W)),
+      h: Math.max(0, Math.round((ny2 - ny1) * CAM_H)),
+    };
+  }
+  // Already in camera space ({x, y, w, h}) — pass through defensively.
   return {
-    name: asString(z.name) || "zone",
+    name,
     x: asNumber(z.x) ?? 0,
     y: asNumber(z.y) ?? 0,
     w: asNumber(z.w) ?? 0,
@@ -138,10 +176,34 @@ export function normalizeZone(raw: unknown): Zone {
   };
 }
 
+/* ── Dev-only backend control ── */
+
+interface StartResult {
+  started: string[];
+  already_running: string[];
+  failed: string[];
+  note?: string;
+}
+
+/**
+ * Ask the local dev server (POST /api/start) to launch the detector stack.
+ * The browser cannot spawn processes; this only exists while `npm run dev`
+ * serves the app, and the endpoint is bound to the dev server's interface.
+ */
+export async function startBackendServices(): Promise<StartResult> {
+  const res = await fetch("/api/start", { method: "POST" });
+  if (!res.ok) {
+    throw new Error(`${res.status} starting backend services`);
+  }
+  return (await res.json()) as StartResult;
+}
+
 /* ── Live HTTP backend ── */
 
 export const liveApi: Backend = {
-  health: () => fetchJson<Health>("/health"),
+  // Generous health timeout: under SQLite write pressure the API can stall a
+  // moment; a too-tight timeout makes the UI flap between live and sim data.
+  health: () => fetchJson<Health>("/health", undefined, 8000),
 
   stats: async () => normalizeStats(await fetchJson<unknown>("/stats")),
 
@@ -164,9 +226,18 @@ export const liveApi: Backend = {
     fetchJson<unknown>("/zones").then((rows) => asArray(rows).map(normalizeZone)),
 
   createZone: async (zone: Zone) => {
+    // The UI draws in 640×480 camera space; the API takes pixels in the
+    // detector's 1280×720 frame (the backend normalizes before storing).
+    const payload = {
+      name: zone.name,
+      x1: Math.round((zone.x / CAM_W) * FRAME_W),
+      y1: Math.round((zone.y / CAM_H) * FRAME_H),
+      x2: Math.round(((zone.x + zone.w) / CAM_W) * FRAME_W),
+      y2: Math.round(((zone.y + zone.h) / CAM_H) * FRAME_H),
+    };
     await fetchJson<unknown>("/zones", {
       method: "POST",
-      body: JSON.stringify(zone),
+      body: JSON.stringify(payload),
     });
   },
 

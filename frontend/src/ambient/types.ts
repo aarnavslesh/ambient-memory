@@ -15,6 +15,16 @@ export interface Stats {
   last_detection: string | null;
 }
 
+/** Pixel bounding box, in the detector's frame space (with its size). */
+export interface Bbox {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  frame_w: number;
+  frame_h: number;
+}
+
 export interface Detection {
   id: string;
   label: string;
@@ -22,6 +32,8 @@ export interface Detection {
   /** Local wall-clock string, "YYYY-MM-DD HH:mm:ss" */
   timestamp: string;
   zone: string | null;
+  /** Present when the backend row carried coordinates; the sim omits it. */
+  box?: Bbox;
 }
 
 export interface Appearance {

@@ -2,6 +2,10 @@ import { BrowserRouter, Routes, Route } from "react-router";
 import { BackendProvider } from "@/ambient/use-backend";
 import { Toaster } from "@/components/ui/sonner";
 import { AppShell } from "@/components/AppShell";
+import { FindHome } from "@/pages/FindHome";
+import { FindResult } from "@/pages/FindResult";
+import { FindHistory } from "@/pages/FindHistory";
+import { Objects } from "@/pages/Objects";
 import { Dashboard } from "@/pages/Dashboard";
 import { Catalog } from "@/pages/Catalog";
 import { Diary } from "@/pages/Diary";
@@ -23,7 +27,11 @@ export function App() {
         />
         <Routes>
           <Route element={<AppShell />} path="/">
-            <Route index element={<Dashboard />} />
+            <Route index element={<FindHome />} />
+            <Route path="find/:label" element={<FindResult />} />
+            <Route path="find/:label/history" element={<FindHistory />} />
+            <Route path="objects" element={<Objects />} />
+            <Route path="live" element={<Dashboard />} />
             <Route path="catalog" element={<Catalog />} />
             <Route path="appearances" element={<Diary />} />
             <Route path="zones" element={<Zones />} />

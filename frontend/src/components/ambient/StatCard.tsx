@@ -32,7 +32,7 @@ export function StatCard({
   return (
     <div
       className={cn(
-        "relative overflow-hidden border-2 border-black bg-card p-4 shadow-[4px_4px_0_0_#000] lg:p-5",
+        "relative overflow-hidden border-2 border-black bg-card p-4 shadow-[4px_4px_0_0_rgba(0,0,0,0.55)] lg:p-5",
         className,
       )}
     >

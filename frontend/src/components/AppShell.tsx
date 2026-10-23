@@ -3,6 +3,7 @@ import {
   Boxes,
   Download,
   MapPin,
+  Search,
   ScrollText,
   Sparkles,
   Flame,
@@ -20,7 +21,9 @@ import { cn } from "@/lib/utils";
 import { readCurrentRoom } from "@/ambient/api";
 
 const NAV = [
-  { to: "/", label: "Live", hint: "now", icon: Activity, end: true },
+  { to: "/", label: "Find", hint: "search", icon: Search, end: true },
+  { to: "/objects", label: "My objects", hint: "things", icon: Boxes, end: false },
+  { to: "/live", label: "Live", hint: "now", icon: Activity, end: false },
   { to: "/catalog", label: "Catalog", hint: "objects", icon: Boxes, end: false },
   { to: "/appearances", label: "Diary", hint: "movement", icon: ScrollText, end: false },
   { to: "/zones", label: "Zones", hint: "places", icon: MapPin, end: false },
@@ -28,7 +31,9 @@ const NAV = [
 ];
 
 const TITLES: Record<string, string> = {
-  "/": "Live view",
+  "/": "Find",
+  "/objects": "My objects",
+  "/live": "Live view",
   "/catalog": "Catalog",
   "/appearances": "Movement diary",
   "/zones": "Zones",
@@ -73,7 +78,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
       className="flex items-center gap-3"
       aria-label="Ambient Memory — home"
     >
-      <span className="flex size-10 shrink-0 items-center justify-center border-2 border-black bg-acid text-sm font-bold text-[#161009] shadow-[3px_3px_0_0_#000]">
+      <span className="flex size-10 shrink-0 items-center justify-center border-2 border-black bg-acid text-sm font-bold text-[#161009] shadow-[3px_3px_0_0_rgba(0,0,0,0.55)]">
         AM
       </span>
       {!compact && (
@@ -104,7 +109,7 @@ function CurrentRoomChip() {
       <Flame className={cn("size-3", room ? "text-acid" : "text-ash/60")} />
       <NavLink
         to="/hotzones"
-        className="border-2 border-black px-2 py-0.5 rounded-sm transition-all hover:border-acid hover:text-acid"
+        className="border-2 border-black px-2 py-0.5 rounded-md transition-all hover:border-acid hover:text-acid"
       >
         {room ?? "room · not set"}
       </NavLink>
@@ -140,7 +145,7 @@ export function AppShell() {
                 cn(
                   "flex items-center gap-3 border-2 px-3 py-2.5 text-sm font-bold transition-all",
                   isActive
-                    ? "border-black bg-signal text-[#161009] shadow-[3px_3px_0_0_#000]"
+                    ? "border-black bg-signal text-[#161009] shadow-[3px_3px_0_0_rgba(0,0,0,0.55)]"
                     : "border-transparent text-bone/70 hover:border-black hover:bg-coal hover:text-bone",
                 )
               }
