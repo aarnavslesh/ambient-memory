@@ -2,6 +2,8 @@
 
 > **One-liner:** A privacy-first, on-device "remember where everything is" system. A webcam watches a room, AI identifies objects in real time, and a dashboard lets you search *what was seen, when, and where* — without any video ever leaving your machine.
 
+> **Search update:** Find now supports aliases and simple object/place/date queries, plus reversible sighting corrections. See [Search and corrections](SEARCH_AND_CORRECTIONS.md) for the current behavior, API, limitations, and verification commands. The older four-page description below predates the Find, My objects, Hotzones, and Corrections screens.
+
 ---
 
 ## 1. The Problem It Solves
@@ -182,7 +184,7 @@ The dashboard probes `http://127.0.0.1:8000/health`. **LIVE** pill = detector AP
 - **Open-vocabulary models trade precision for flexibility** — the CLIP + stability pipeline mitigates this, but mislabels are still possible. Tune `CONFIDENCE_THRESHOLD`, `CONFIRM_SCANS`, etc. in `phase2_detector.py` (all dials are at the top of the file).
 - **CORS is open and there's no auth** — fine for localhost by design, but the API must not be exposed off-machine as-is.
 - **`detections` table grows unbounded** — a retention policy would be a natural next step.
-- **Not tested with automated tests yet** — the project relies on typechecking + manual/simulator verification.
+- **Automated coverage is focused on search and corrections** — camera/model accuracy still requires real-world validation.
 
 ---
 

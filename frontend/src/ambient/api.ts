@@ -10,11 +10,14 @@ import type {
   RoomHotzone,
   RoomsResponse,
   Stats,
+  SearchQuery,
+  SearchResults,
+  Sighting,
   Zone,
 } from "./types";
 
 /** Local detector API — FastAPI, CORS open, no auth (localhost only). */
-export const API_BASE = "http://127.0.0.1:8000";
+export const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
 
 /** Detector frame the backend stores zone coordinates against (pixels). */
 const FRAME_W = 1280;
@@ -112,11 +115,11 @@ export function normalizeDetection(raw: unknown): Detection {
       ? { x1, y1, x2, y2, frame_w: fw, frame_h: fh }
       : undefined;
   return {
-    id: asString(d.id) || asString(d.detection_id) || `${asString(d.label)}-${asString(d.timestamp)}`,
+    id: (asNumber(d.id) != null ? String(d.id) : asString(d.id)) || asString(d.detection_id) || `${asString(d.label)}-${asString(d.timestamp)}`,
     label: asString(d.label) || asString(d.object) || asString(d.class) || "unknown",
     confidence: asNumber(d.confidence) ?? asNumber(d.score),
     timestamp: asString(d.timestamp) || asString(d.time) || asString(d.detected_at),
-    zone: asStringOrNull(d.zone) ?? asStringOrNull(d.zone_name),
+    zone: asStringOrNull(d.corrected_zone) ?? asStringOrNull(d.zone) ?? asStringOrNull(d.zone_name),
     box,
   };
 }
@@ -195,7 +198,14 @@ export async function startBackendServices(): Promise<StartResult> {
   if (!res.ok) {
     throw new Error(`${res.status} starting backend services`);
   }
+  if (!res.headers.get("content-type")?.includes("application/json")) {
+    throw new Error("Start services from the project terminal; this control requires the development server.");
+  }
   return (await res.json()) as StartResult;
+}
+
+export async function fetchDetectorStatus(): Promise<{ is_active: boolean; fps: number; objects: number; labels: string[] }> {
+  return fetchJson("/detector-status", undefined, 5000);
 }
 
 /* ── Live HTTP backend ── */
@@ -221,6 +231,22 @@ export const liveApi: Backend = {
     fetchJson<unknown>(`/search${toQuery({ label })}`).then((rows) =>
       asArray(rows).map(normalizeDetection),
     ),
+
+  find: async (query: SearchQuery) => {
+    const result = await fetchJson<SearchResults>(`/find${toQuery(query)}`);
+    return { ...result, sightings: result.sightings.map(normalizeSighting) };
+  },
+
+  correctSighting: (kind, id, correction) => fetchJson<void>(`/corrections/${kind}/${encodeURIComponent(id)}`, {
+    method: "PUT", body: JSON.stringify(correction),
+  }),
+
+  undoCorrection: (kind, id) => fetchJson<void>(`/corrections/${kind}/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  corrections: async () => {
+    const result = await fetchJson<SearchResults>("/corrections");
+    return result.sightings.map(normalizeSighting);
+  },
 
   zones: async () =>
     fetchJson<unknown>("/zones").then((rows) => asArray(rows).map(normalizeZone)),
@@ -268,6 +294,10 @@ export const liveApi: Backend = {
 };
 
 /* ── Hotzone normalizers ── */
+
+function normalizeSighting(row: Sighting): Sighting {
+  return { ...row, id: String(row.id), box: row.box ?? undefined };
+}
 
 function normalizeHotzone(raw: unknown): Hotzone {
   const r = (raw ?? {}) as Record<string, unknown>;

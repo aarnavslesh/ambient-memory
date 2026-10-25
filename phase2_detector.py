@@ -494,19 +494,23 @@ def process_detections(frame, found, conf_thresh):
 
 DETECTOR_STATUS_FILE = "/tmp/ambient_detector_status.json"
 
-def _write_detector_status():
-    """Write a tiny JSON status file so the API / UI can report "actively scanning."""""
-    labels = list(dict.fromkeys(label for *_, label, _ in dets)) if "dets" in dir() else []
+def _write_detector_status(active=True):
+    """Publish one atomic snapshot of the actual scan results."""
+    with scan_lock:
+        dets = list(scan_results) if active else []
+        rate = scan_rate if active else 0.0
+    labels = list(dict.fromkeys(label for *_, label, _ in dets))
     try:
         status = {
-            "is_active": True,
-            "fps": round(scan_rate, 1) if "scan_rate" in dir() else 0.0,
-            "objects": len(dets) if "dets" in dir() else 0,
+            "is_active": active,
+            "fps": round(rate, 1),
+            "objects": len(dets),
             "last_detection": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),
             "labels": labels,
         }
-        with open(DETECTOR_STATUS_FILE, "w") as f:
+        with open(DETECTOR_STATUS_FILE + ".tmp", "w") as f:
             json.dump(status, f)
+        os.replace(DETECTOR_STATUS_FILE + ".tmp", DETECTOR_STATUS_FILE)
     except Exception:
         pass  # best-effort only
 
@@ -525,11 +529,12 @@ def scan_worker():
 
         if frame is not None:
             run_scan(frame.copy())
-            _write_detector_status()
 
         elapsed = time.time() - start
         with scan_lock:
-            scan_rate = 1.0 / elapsed if elapsed > 0 else 0.0
+            scan_rate = 1.0 / max(min_interval, elapsed)
+        if frame is not None:
+            _write_detector_status()
 
         remaining = min_interval - elapsed
         if remaining > 0:
@@ -737,141 +742,152 @@ def main():
 
     print("Starting Ambient Memory...")
     _write_pid()
-    print("Opening camera...")
-    cap, cam_status = open_camera()
-    if cap is None:
-        if cam_status == "hung":
-            print("Camera did not respond in 8s. It is likely in use by another "
-                  "app (FaceTime, Zoom, a browser tab, WhatsApp call) or your "
-                  "terminal is waiting on a camera permission prompt. Quit "
-                  "camera-using apps, check System Settings > Privacy & Security "
-                  "> Camera, then retry.")
-        elif cam_status == "black":
-            print("Camera(s) opened but every frame came back black. If an "
-                  "iPhone is connected (Continuity Camera), unlock/plug it out, "
-                  "check for a lens cap, or set AMBIENT_CAMERA_INDEX=1, then "
-                  "retry.")
-        elif cam_status == "denied":
-            print("Camera open failed. Grant camera access to your terminal in "
-                  "System Settings > Privacy & Security > Camera, then retry.")
-        else:
-            print(f"Camera open failed: {cam_status}")
-        return
-
-    # Prefer 1280x720 capture for more source pixels (fall back if unsupported)
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-    actual = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
-              int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
-    if actual != (1280, 720):
-        print(f"Camera resolution: {actual[0]}x{actual[1]} (1280x720 unsupported, using default)")
-    else:
-        print("Camera resolution: 1280x720")
-
-    get_world_model()               # the only mode: load once at startup
-
-    worker = threading.Thread(target=scan_worker, daemon=True)
-    worker.start()
-
-    print("Ambient Memory - real-time detection.")
-    print("  Night Mode (or 'c') toggles CLAHE; 'z' adds a zone; 'q' quits.")
-    print(f"Watching {len(CLASSES)} classes (yolov8s-world, imgsz={IMG_SIZE}, "
-          f"conf>{CONFIDENCE_THRESHOLD}, CLAHE={'on' if clahe_enabled else 'off'})")
-    if ENABLE_DB_LOG:
-        print("Memory: confirmed detections + track appearances logged to memory.db")
-
-    cv2.namedWindow(WINDOW_NAME)
-    cv2.setMouseCallback(WINDOW_NAME, on_mouse)
-
-    fps = 0.0
-    last_t = time.time()
-    last_status = 0.0
-
-    while True:
-        success, frame = cap.read()
-        if not success:
-            print("Failed to grab frame")
-            break
-
-        now = time.time()
-        dt = now - last_t
-        last_t = now
-        if dt > 0:
-            fps = fps * 0.9 + (1.0 / dt) * 0.1  # smoothed display FPS
-
-        with frame_lock:
-            latest_frame = frame
-
-        with scan_lock:
-            dets = scan_results
-            scans = scan_rate
-
-        draw_detections(frame, dets)
-        draw_button(frame)
-        if zone_mode:
-            draw_zones(frame)
-
-        if now - last_status >= STATUS_INTERVAL:
-            last_status = now
-            print_status(dets, fps, scans)
-
-        cv2.imshow(WINDOW_NAME, frame)
-        # Draw heartbeat indicator: a small green pulse when the detector
-        # is actively scanning (writes /tmp/ambient_detector_status.json).
-        try:
-            with open(DETECTOR_STATUS_FILE, "r") as f:
-                status = json.load(f)
-            if status.get("is_active"):
-                h, w = frame.shape[:2]
-                # Small green pulse in top-left corner
-                pulse_size = 12
-                cv2.rectangle(frame, (0, 0), (pulse_size, pulse_size), (0, 200, 0), -1)
-                cv2.putText(frame, "L", (3, 12),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 0), 1)
-                # FPS tiny tag
-                cv2.putText(frame, f"{status.get('fps', 0):.1f}fps",
-                            (pulse_size + 4, 12),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.3, (0, 0, 0), 1)
-                # Object count
-                cv2.putText(frame, f"{status.get('objects', 0)}",
-                            (pulse_size + 4 + 25, 12),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.3, (0, 0, 0), 1)
-        except Exception:
-            pass  # best-effort visual only
-        key = cv2.waitKey(1) & 0xFF
-        if key == ord('q'):
-            break
-        elif key == ord('c'):
-            clahe_enabled = not clahe_enabled
-            print(f"[{time.strftime('%H:%M:%S')}] Night Mode {'on' if clahe_enabled else 'off'}")
-        elif key == ord('z'):
-            zone_mode = not zone_mode
-            if zone_mode:
-                print("Zone mode ON: drag a rectangle, release, then type a name "
-                      "in the terminal. 'z' or ESC exits.")
-            else:
-                zone_drag = None
-                print("Zone mode OFF.")
-        elif key == 27 and zone_mode:  # ESC cancels zone mode
-            zone_mode = False
-            zone_drag = None
-            print("Zone mode cancelled.")
-
-        if zone_pending is not None:
-            rect = zone_pending
-            zone_pending = None
-            zone_mode = False
-            prompt_zone_name(rect, frame.shape)
-
-    # Clean up PID file on exit
+    cap = None
+    worker = None
+    stop_event.clear()
     try:
-        os.remove(PID_FILE)
-    except FileNotFoundError:
-        pass
-    stop_event.set()
-    cap.release()
-    cv2.destroyAllWindows()
-    print("Done!")
+        print("Opening camera...")
+        cap, cam_status = open_camera()
+        if cap is None:
+            if cam_status == "hung":
+                print("Camera did not respond in 8s. It is likely in use by another "
+                      "app (FaceTime, Zoom, a browser tab, WhatsApp call) or your "
+                      "terminal is waiting on a camera permission prompt. Quit "
+                      "camera-using apps, check System Settings > Privacy & Security "
+                      "> Camera, then retry.")
+            elif cam_status == "black":
+                print("Camera(s) opened but every frame came back black. If an "
+                      "iPhone is connected (Continuity Camera), unlock/plug it out, "
+                      "check for a lens cap, or set AMBIENT_CAMERA_INDEX=1, then "
+                      "retry.")
+            elif cam_status == "denied":
+                print("Camera open failed. Grant camera access to your terminal in "
+                      "System Settings > Privacy & Security > Camera, then retry.")
+            else:
+                print(f"Camera open failed: {cam_status}")
+            return
+
+        # Prefer 1280x720 capture for more source pixels (fall back if unsupported)
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+        actual = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+                  int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+        if actual != (1280, 720):
+            print(f"Camera resolution: {actual[0]}x{actual[1]} (1280x720 unsupported, using default)")
+        else:
+            print("Camera resolution: 1280x720")
+
+        get_world_model()               # the only mode: load once at startup
+
+        worker = threading.Thread(target=scan_worker, daemon=True)
+        worker.start()
+
+        print("Ambient Memory - real-time detection.")
+        print("  Night Mode (or 'c') toggles CLAHE; 'z' adds a zone; 'q' quits.")
+        print(f"Watching {len(CLASSES)} classes (yolov8s-world, imgsz={IMG_SIZE}, "
+              f"conf>{CONFIDENCE_THRESHOLD}, CLAHE={'on' if clahe_enabled else 'off'})")
+        if ENABLE_DB_LOG:
+            print("Memory: confirmed detections + track appearances logged to memory.db")
+
+        cv2.namedWindow(WINDOW_NAME)
+        cv2.setMouseCallback(WINDOW_NAME, on_mouse)
+
+        fps = 0.0
+        last_t = time.time()
+        last_status = 0.0
+
+        while True:
+            success, frame = cap.read()
+            if not success:
+                print("Failed to grab frame")
+                break
+
+            now = time.time()
+            dt = now - last_t
+            last_t = now
+            if dt > 0:
+                fps = fps * 0.9 + (1.0 / dt) * 0.1  # smoothed display FPS
+
+            with frame_lock:
+                latest_frame = frame
+
+            with scan_lock:
+                dets = scan_results
+                scans = scan_rate
+
+            draw_detections(frame, dets)
+            draw_button(frame)
+            if zone_mode:
+                draw_zones(frame)
+
+            if now - last_status >= STATUS_INTERVAL:
+                last_status = now
+                print_status(dets, fps, scans)
+
+            cv2.imshow(WINDOW_NAME, frame)
+            # Draw heartbeat indicator: a small green pulse when the detector
+            # is actively scanning (writes /tmp/ambient_detector_status.json).
+            try:
+                with open(DETECTOR_STATUS_FILE, "r") as f:
+                    status = json.load(f)
+                if status.get("is_active"):
+                    h, w = frame.shape[:2]
+                    # Small green pulse in top-left corner
+                    pulse_size = 12
+                    cv2.rectangle(frame, (0, 0), (pulse_size, pulse_size), (0, 200, 0), -1)
+                    cv2.putText(frame, "L", (3, 12),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 0), 1)
+                    # FPS tiny tag
+                    cv2.putText(frame, f"{status.get('fps', 0):.1f}fps",
+                                (pulse_size + 4, 12),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.3, (0, 0, 0), 1)
+                    # Object count
+                    cv2.putText(frame, f"{status.get('objects', 0)}",
+                                (pulse_size + 4 + 25, 12),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.3, (0, 0, 0), 1)
+            except Exception:
+                pass  # best-effort visual only
+            key = cv2.waitKey(1) & 0xFF
+            if key == ord('q'):
+                break
+            elif key == ord('c'):
+                clahe_enabled = not clahe_enabled
+                print(f"[{time.strftime('%H:%M:%S')}] Night Mode {'on' if clahe_enabled else 'off'}")
+            elif key == ord('z'):
+                zone_mode = not zone_mode
+                if zone_mode:
+                    print("Zone mode ON: drag a rectangle, release, then type a name "
+                          "in the terminal. 'z' or ESC exits.")
+                else:
+                    zone_drag = None
+                    print("Zone mode OFF.")
+            elif key == 27 and zone_mode:  # ESC cancels zone mode
+                zone_mode = False
+                zone_drag = None
+                print("Zone mode cancelled.")
+
+            if zone_pending is not None:
+                rect = zone_pending
+                zone_pending = None
+                zone_mode = False
+                prompt_zone_name(rect, frame.shape)
+
+    finally:
+        stop_event.set()
+        if worker is not None:
+            worker.join(timeout=30)
+        for track in tracks:
+            if track.get("db_open"):
+                db_close_track(track)
+        _write_detector_status(active=False)
+        try:
+            os.remove(PID_FILE)
+        except FileNotFoundError:
+            pass
+        if cap is not None:
+            cap.release()
+        cv2.destroyAllWindows()
+        print("Done!")
 
 
 if __name__ == "__main__":

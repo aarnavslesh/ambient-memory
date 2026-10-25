@@ -19,7 +19,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from collections import Counter
 
 import phase3_database as db
@@ -30,8 +30,6 @@ DEFAULT_W, DEFAULT_H = db.DEFAULT_FRAME_W, db.DEFAULT_FRAME_H
 # A visit seen today counts fully; one seen HOTTZUES_RECENCY_HALF_LIFE days
 # ago counts half as much; older still counts less.
 RECENCY_HALF_LIFE_DAYS = 30.0
-
-_NOW = time.time()
 
 # Named zones change rarely (only when the user draws one), so cache the list
 # briefly instead of reopening the DB once per appearance/detection row.
@@ -60,26 +58,29 @@ def _grid_zone(fx: float, fy: float) -> str:
 def _zone_of_appearance(a: dict) -> str:
     """Most representative zone for one appearance visit (last box, tie-break first)."""
     last = (a["last_x1"], a["last_y1"], a["last_x2"], a["last_y2"])
-    return _zone_for_box_from_db(last)
+    return a.get("corrected_zone") or _zone_for_box_from_db(last)
 
 
 def _zone_of_detection(d: dict) -> str:
     """Zone for one raw detection, from its center."""
     box = (d["x1"], d["y1"], d["x2"], d["y2"])
-    return _zone_for_box_from_db(box)
+    return d.get("corrected_zone") or db.zone_for_box(
+        box, (d.get("frame_height") or DEFAULT_H, d.get("frame_width") or DEFAULT_W), _zones_cached())
 
 
 def _parse_ts(ts: str) -> float:
     """'YYYY-MM-DD HH:MM:SS' -> unix seconds (UTC)."""
-    return datetime.strptime(ts, "%Y-%m-%d %H:%M:%S").timestamp()
+    return datetime.strptime(ts, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
 
 
-def _recency_weight(ts: str, now: float = _NOW) -> float:
+def _recency_weight(ts: str, now: float | None = None, half_life_days=RECENCY_HALF_LIFE_DAYS) -> float:
     """Exponential weight with the configured half-life. Newer is heavier."""
-    age_days = (now - _parse_ts(ts)) / 86400.0
+    if half_life_days <= 0:
+        return 1.0
+    age_days = ((time.time() if now is None else now) - _parse_ts(ts)) / 86400.0
     if age_days <= 0:
         return 1.0
-    return 0.5 ** (age_days / RECENCY_HALF_LIFE_DAYS)
+    return 0.5 ** (age_days / half_life_days)
 
 
 def get_label_hotzones(
@@ -104,15 +105,15 @@ def get_label_hotzones(
     each label's zones together, ordered by label then by weighted_sightings.
     """
 
-    create = db.create_database
+    db.create_database()
     conn = db.get_connection()
     try:
         conn.row_factory = sqlite3.Row
 
         rows = conn.execute(
             """
-            SELECT label, timestamp, confidence, x1, y1, x2, y2
-            FROM detections
+            SELECT label, timestamp, confidence, x1, y1, x2, y2, corrected_zone, frame_width, frame_height
+            FROM effective_detections
             ORDER BY id
             """
         ).fetchall()
@@ -142,7 +143,7 @@ def get_label_hotzones(
             "box_counts": Counter(),
         })
         ts = r["timestamp"]
-        w = _recency_weight(ts, now=_NOW) if recency_half_life_days > 0 else 1.0
+        w = _recency_weight(ts, half_life_days=recency_half_life_days)
         entry["sightings"] += 1
         entry["weighted_sightings"] += w
         entry["conf_sum"] += float(r["confidence"] or 0.0)
@@ -192,7 +193,8 @@ def get_appearances_hotzones(
     Returns the same shape as get_label_hotzones.
     """
 
-    rows = db.get_appearances(label=label, limit=limit * 5, merged=True)
+    # Rank against the full history; limit constrains output zones, not evidence.
+    rows = db.get_appearances(label=label, limit=None, merged=True)
     if not rows:
         return []
 
@@ -249,37 +251,12 @@ def get_appearances_hotzones(
     return out
 
 
-def _close_stale_active(max_age_s: float = 300.0) -> None:
-    """Close appearances the detector never got to log an exit for.
-
-    When the detector is killed (or crashes) mid-run, its open appearance rows
-    keep `left_at = NULL` forever, so they're counted as "in view right now"
-    even hours later. Anything not updated for 5 minutes is no longer in front
-    of the camera, so stamp `left_at = last_seen` for it. Live rows refresh
-    `last_seen` every scan (~10x/s), so genuine current objects are never
-    touched.
-    """
-    cutoff = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() - max_age_s))
-    conn = db.get_connection()
-    try:
-        changed = conn.execute(
-            "UPDATE appearances SET left_at = last_seen "
-            "WHERE left_at IS NULL AND last_seen < ?",
-            (cutoff,),
-        ).rowcount
-        if changed:
-            conn.commit()
-    finally:
-        conn.close()
-
-
 def get_active_now(limit: int = 120) -> list[dict]:
     """Objects currently in view (active appearances), with their current zone.
 
     Shape is a slim version of an appearance row with a current zone attached,
     suitable for the 'is X visible right now?' check the hotzone view uses.
     """
-    _close_stale_active()
     rows = db.get_appearances(active_only=True, limit=limit, merged=True)
     out = []
     for a in rows:

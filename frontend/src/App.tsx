@@ -11,6 +11,7 @@ import { Catalog } from "@/pages/Catalog";
 import { Diary } from "@/pages/Diary";
 import { Zones } from "@/pages/Zones";
 import { Hotzones } from "@/pages/Hotzones";
+import { Corrections } from "@/pages/Corrections";
 
 export function App() {
   return (
@@ -36,6 +37,7 @@ export function App() {
             <Route path="appearances" element={<Diary />} />
             <Route path="zones" element={<Zones />} />
             <Route path="hotzones" element={<Hotzones />} />
+            <Route path="corrections" element={<Corrections />} />
           </Route>
         </Routes>
       </BackendProvider>

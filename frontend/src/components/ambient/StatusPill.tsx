@@ -1,5 +1,6 @@
 import { Power, RefreshCw } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { useBackend } from "@/ambient/use-backend";
 import { cn } from "@/lib/utils";
@@ -19,12 +20,12 @@ export function StatusPill({ className }: StatusPillProps) {
   const [starting, setStarting] = useState(false);
 
   const handlePress = () => {
-    if (connected) {
+    if (connected && detectorStatus?.is_active) {
       void probe();
       return;
     }
     setStarting(true);
-    void startBackend().finally(() => setStarting(false));
+    void startBackend().catch((e: Error) => toast.error("Could not start detector", { description: e.message })).finally(() => setStarting(false));
   };
 
   const busy = starting || probing;
@@ -34,11 +35,12 @@ export function StatusPill({ className }: StatusPillProps) {
     <button
       type="button"
       onClick={handlePress}
+      disabled={busy}
       title={
         connected
           ? detectorActive
             ? "Detector active — click to re-check health"
-            : "Connected but detector inactive — click to re-check"
+            : "History API connected — click to start the camera"
           : "Detector offline — click to start it on this machine"
       }
       className={cn(
@@ -66,13 +68,11 @@ export function StatusPill({ className }: StatusPillProps) {
           )}
         />
       </span>
-      {connected
+      {busy ? "…" : connected
         ? detectorActive
           ? "LIVE"
-          : "STOP"
-        : busy
-          ? "…"
-          : "START"}
+          : "START CAMERA"
+        : "DEMO · START"}
       {connected && detectorActive && (
         <span className="text-[8px] opacity-60 ml-1">ac</span>
       )}

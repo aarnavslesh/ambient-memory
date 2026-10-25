@@ -52,7 +52,8 @@ def _text_embeddings(candidate_labels):
     if key not in _text_cache:
         text = _clip.tokenize([f"a photo of a {label}" for label in candidate_labels]).to(_device)
         with torch.no_grad():
-            _text_cache[key] = _model.encode_text(text)
+            features = _model.encode_text(text)
+            _text_cache[key] = features / features.norm(dim=-1, keepdim=True).clamp_min(1e-8)
     return _text_cache[key]
 
 
@@ -73,7 +74,7 @@ def classify_crop(crop_bgr, candidate_labels):
     with torch.no_grad():
         img_feat = _model.encode_image(img)
         txt_feat = _text_embeddings(candidate_labels)
-        img_feat = img_feat / img_feat.norm(dim=-1, keepdim=True)
+        img_feat = img_feat / img_feat.norm(dim=-1, keepdim=True).clamp_min(1e-8)
         logits = 100.0 * img_feat @ txt_feat.T
         probs = logits.softmax(dim=-1)
 

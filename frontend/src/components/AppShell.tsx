@@ -7,6 +7,7 @@ import {
   ScrollText,
   Sparkles,
   Flame,
+  Pencil,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
@@ -15,10 +16,12 @@ import { toast } from "sonner";
 import { exportProjectZip } from "@/ambient/export-project";
 import { btnGhost } from "@/components/ambient/neo";
 import { StatusPill } from "@/components/ambient/StatusPill";
+import { DemoBanner } from "@/components/ambient/DemoBanner";
 import { useNow } from "@/hooks/use-poll";
 import { formatClock } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { readCurrentRoom } from "@/ambient/api";
+import { API_BASE, readCurrentRoom } from "@/ambient/api";
+import { useBackend } from "@/ambient/use-backend";
 
 const NAV = [
   { to: "/", label: "Find", hint: "search", icon: Search, end: true },
@@ -28,6 +31,7 @@ const NAV = [
   { to: "/appearances", label: "Diary", hint: "movement", icon: ScrollText, end: false },
   { to: "/zones", label: "Zones", hint: "places", icon: MapPin, end: false },
   { to: "/hotzones", label: "Where is it?", hint: "heatzones", icon: Sparkles, end: false },
+  { to: "/corrections", label: "Corrections", hint: "review", icon: Pencil, end: false },
 ];
 
 const TITLES: Record<string, string> = {
@@ -38,6 +42,7 @@ const TITLES: Record<string, string> = {
   "/appearances": "Movement diary",
   "/zones": "Zones",
   "/hotzones": "Where is it?",
+  "/corrections": "Corrections",
 };
 
 async function handleExport() {
@@ -58,7 +63,7 @@ function ExportButton({ className }: { className?: string }) {
     <button
       type="button"
       onClick={() => void handleExport()}
-      title="Download the full project source as ambient-memory.zip"
+      title="Download the frontend source as ambient-memory.zip"
       className={cn(
         btnGhost,
         "flex items-center justify-center gap-2 px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em]",
@@ -118,6 +123,7 @@ function CurrentRoomChip() {
 }
 
 export function AppShell() {
+  const { source } = useBackend();
   const location = useLocation();
   const now = useNow(1000);
 
@@ -170,7 +176,7 @@ export function AppShell() {
           </div>
           <ExportButton className="w-full" />
           <p className="text-center font-mono text-[10px] text-ash">
-            api · 127.0.0.1:8000
+            api · {API_BASE.replace(/^https?:\/\//, "")}
           </p>
         </footer>
       </aside>
@@ -219,7 +225,8 @@ export function AppShell() {
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 lg:px-8 lg:py-8">
-          <Outlet />
+          <div className="mb-6"><DemoBanner /></div>
+          <Outlet key={source} />
         </main>
 
         <footer className="border-t-2 border-black px-4 py-4 lg:px-8">

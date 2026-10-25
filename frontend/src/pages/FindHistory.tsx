@@ -1,3 +1,5 @@
+import { FindResult } from "./FindResult";
+import { parseSearch } from "@/lib/search";
 import { useParams } from "react-router";
 import { ArrowLeft, History, ScrollText } from "lucide-react";
 
@@ -11,7 +13,8 @@ import { formatDateTime, formatTime, relTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 function dayKey(ts: string): string {
-  return ts.slice(0, 10); // "YYYY-MM-DD"
+  const date = new Date(ts.replace(" ", "T") + "Z");
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 function dayHeading(key: string): string {
@@ -53,7 +56,7 @@ function TimelineRow({ a, now }: { a: Appearance; now: Date }) {
       <p className="tnum text-xs text-ash">
         {formatTime(a.first_seen)} – {formatTime(a.last_seen)}
         {a.left_at ? ` · left ${formatTime(a.left_at)}` : ""}
-        {` · ${a.times_seen}× frames · avg ${(a.avg_conf ?? 0) >= 0.65 ? "clear" : "unclear"}`}
+        {` · ${a.times_seen}× updates · avg ${(a.avg_conf ?? 0) >= 0.65 ? "clear" : "unclear"}`}
       </p>
       <p className="text-[10px] text-ash/70">started {relTime(a.first_seen, now)}</p>
     </li>
@@ -62,13 +65,18 @@ function TimelineRow({ a, now }: { a: Appearance; now: Date }) {
 
 export function FindHistory() {
   const { label = "" } = useParams();
-  const term = label.trim();
+  const parsed = parseSearch(label);
+  if (parsed.query.since || parsed.query.zone || parsed.error) return <FindResult history />;
+  return <VisitHistory term={parsed.query.label ?? label.trim()} />;
+}
+
+function VisitHistory({ term }: { term: string }) {
   const { backend } = useBackend();
   const now = useNow(15_000);
 
   const { data: appearances, loading, error } = usePoll<Appearance[]>(
     () => backend.appearances({ label: term, merged: true, limit: 60 }),
-    8_000,
+    8_000, term,
   );
 
   if (!term) {
@@ -133,7 +141,7 @@ export function FindHistory() {
             ))}
           </div>
           <p className="mt-4 border-t-2 border-black/50 pt-3 text-[11px] text-ash">
-            Exact timestamps are UTC. Most recent {formatDateTime(rows[0]?.last_seen ?? "")}.
+            Timestamps use your local time. Most recent {formatDateTime(rows[0]?.last_seen ?? "")}.
           </p>
         </Panel>
       )}

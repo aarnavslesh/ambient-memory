@@ -1,7 +1,8 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { useBackend } from "@/ambient/use-backend";
-import { useSingleFetch } from "@/hooks/use-single-fetch";
+import { usePoll } from "@/hooks/use-poll";
 import { cn } from "@/lib/utils";
+import { formatDateTime } from "@/lib/format";
 import {
   Panel,
   NeoEmpty,
@@ -92,7 +93,7 @@ function HotzoneRowMark({
         </div>
         {hotzone.last_seen && (
           <div className="flex items-center gap-2 text-[10px] font-mono text-ash/70">
-            <span>last seen {hotzone.last_seen}</span>
+            <span>last seen {formatDateTime(hotzone.last_seen)}</span>
           </div>
         )}
         {hotzone.typical_box && (
@@ -237,7 +238,7 @@ function PredictionCard({
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-ash">
             {prediction.evidence.map((e, i) => (
               <span key={i} className="flex items-center gap-1">
-                <span className="tnum">{e}</span>
+                <span className="tnum">{e.startsWith("last seen ") ? `last seen ${formatDateTime(e.slice(10))}` : e}</span>
                 {i < prediction.evidence.length - 1 && (
                   <span className="text-ash/50">·</span>
                 )}
@@ -505,11 +506,12 @@ export function Hotzones() {
   const [room, setRoom] = useState<string | null>(readCurrentRoom);
   const [labelFilter, setLabelFilter] = useState("");
   const [showAllLabels, setShowAllLabels] = useState(false);
+  const [revision, setRevision] = useState(0);
 
-  // Single-shot fetches on mount — no polling, to keep the view lightweight.
-  const { data: hotzones, loading, error } = useSingleFetch(() => backend.hotzones(undefined, true));
-  const { data: activeObjects } = useSingleFetch(() => backend.activeNow());
-  const { data: roomsResponse } = useSingleFetch(() => backend.rooms());
+  // Bounded polling also picks up sighting corrections without a request loop.
+  const { data: hotzones, loading, error } = usePoll(() => backend.hotzones(undefined, true), 15_000, String(revision));
+  const { data: activeObjects } = usePoll(() => backend.activeNow(), 15_000, String(revision));
+  const { data: roomsResponse } = usePoll(() => backend.rooms(), 60_000, String(revision));
 
   const errorMsg = error?.message ?? "Unknown error";
 
@@ -536,35 +538,17 @@ export function Hotzones() {
     return allLabels.filter((l) => l.includes(focusedLabel));
   }, [hotzones, allLabels, focusedLabel, showAllLabels]);
 
-  const [filteredPrediction, setFilteredPrediction] = useState<RoomHotzone | null>(null);
-
-  const fetchFilteredPrediction = async (label: string) => {
-    try {
-      return await backend.roomHotzone(label, room, true);
-    } catch {
-      return null;
-    }
-  };
-
-  // Only fetch a prediction when the panel is actually showing one
-  // (single filtered label). The heatmap runs off the hotzones fetch alone,
-  // so we avoid a storm of per-label /room-hotzone fetches.
-  useEffect(() => {
-    if (labelsToShow.length === 1 && focusedLabel) {
-      void fetchFilteredPrediction(labelsToShow[0]).then(setFilteredPrediction);
-    } else {
-      setFilteredPrediction(null);
-    }
-  }, [labelsToShow, focusedLabel, room]);
+  const predictionLabel = labelsToShow.length === 1 && focusedLabel ? labelsToShow[0] : null;
+  const { data: filteredPrediction } = usePoll(
+    () => predictionLabel ? backend.roomHotzone(predictionLabel, room, true) : Promise.resolve(null),
+    15_000,
+    JSON.stringify([predictionLabel, room, revision]),
+  );
 
   const changeRoom = (next: string | null) => {
     const roomToStore = next && next.trim() ? next.trim() : null;
     writeCurrentRoom(roomToStore);
     setRoom(roomToStore);
-    // Re-fetch the filtered prediction with the new room.
-    if (labelsToShow.length === 1 && focusedLabel) {
-      void fetchFilteredPrediction(labelsToShow[0]).then(setFilteredPrediction);
-    }
   };
 
   return (
@@ -595,7 +579,7 @@ export function Hotzones() {
             size="icon-sm"
             onClick={() => {
               setRoom(readCurrentRoom);
-              setFilteredPrediction(null);
+              setRevision((v) => v + 1);
             }}
             title="Refresh predictions"
             className="rounded-lg"

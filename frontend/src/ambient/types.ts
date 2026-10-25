@@ -29,7 +29,7 @@ export interface Detection {
   id: string;
   label: string;
   confidence: number | null;
-  /** Local wall-clock string, "YYYY-MM-DD HH:mm:ss" */
+  /** UTC string, "YYYY-MM-DD HH:mm:ss". */
   timestamp: string;
   zone: string | null;
   /** Present when the backend row carried coordinates; the sim omits it. */
@@ -37,6 +37,7 @@ export interface Detection {
 }
 
 export interface Appearance {
+  id?: string;
   label: string;
   first_seen: string;
   last_seen: string;
@@ -113,6 +114,41 @@ export interface RoomsResponse {
   rooms: string[];
 }
 
+export interface SearchQuery {
+  label?: string;
+  zone?: string;
+  /** UTC, inclusive lower bound and exclusive upper bound. */
+  since?: string;
+  until?: string;
+  limit?: number;
+}
+
+export interface Sighting {
+  id: string;
+  kind: "detection" | "appearance";
+  label: string;
+  original_label: string;
+  zone: string;
+  original_zone: string;
+  timestamp: string;
+  confidence: number | null;
+  active: boolean;
+  box?: Bbox;
+  corrected: boolean;
+  dismissed: boolean;
+}
+
+export interface SearchResults {
+  sightings: Sighting[];
+  has_more: boolean;
+}
+
+export interface SightingCorrection {
+  label?: string | null;
+  zone?: string | null;
+  dismissed?: boolean;
+}
+
 /** The data interface both the real HTTP backend and the local simulator implement. */
 export interface Backend {
   health(): Promise<Health>;
@@ -120,6 +156,10 @@ export interface Backend {
   detections(query?: DetectionQuery): Promise<Detection[]>;
   appearances(query?: AppearanceQuery): Promise<Appearance[]>;
   search(label: string): Promise<Detection[]>;
+  find(query: SearchQuery): Promise<SearchResults>;
+  correctSighting(kind: Sighting["kind"], id: string, correction: SightingCorrection): Promise<void>;
+  undoCorrection(kind: Sighting["kind"], id: string): Promise<void>;
+  corrections(): Promise<Sighting[]>;
   zones(): Promise<Zone[]>;
   createZone(zone: Zone): Promise<void>;
   deleteZone(name: string): Promise<void>;

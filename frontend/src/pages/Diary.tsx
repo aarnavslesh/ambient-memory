@@ -21,6 +21,7 @@ export function Diary() {
   const { data: appearances, loading, error } = usePoll(
     () => backend.appearances(query),
     3000,
+    JSON.stringify(query),
   );
 
   return (
@@ -41,6 +42,7 @@ export function Diary() {
         <button
           type="button"
           onClick={() => setActiveOnly((v) => !v)}
+          aria-pressed={activeOnly}
           className={cn(
             "flex items-center gap-2 border-2 border-black bg-coal px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-bone hover:bg-secondary transition-all",
             activeOnly && "bg-acid text-[#161009]",

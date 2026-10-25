@@ -2,19 +2,21 @@ import { Button } from "@/components/ui/button";
 import { useBackend } from "@/ambient/use-backend";
 import { FlaskConical, Loader2, Power } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 import { btnAcid } from "./neo";
 
 export function DemoBanner() {
-  const { connected, probing, startBackend } = useBackend();
+  const { connected, source, probing, startBackend } = useBackend();
   const [starting, setStarting] = useState(false);
   if (connected) return null;
+  if (source === "live") return <p role="status" className="border-2 border-black bg-coal p-3 text-sm text-signal">Connection interrupted — showing the last received data while reconnecting.</p>;
 
   const busy = starting || probing;
   const start = () => {
     setStarting(true);
-    void startBackend().finally(() => setStarting(false));
+    void startBackend().catch((e: Error) => toast.error("Could not start detector", { description: e.message })).finally(() => setStarting(false));
   };
 
   return (

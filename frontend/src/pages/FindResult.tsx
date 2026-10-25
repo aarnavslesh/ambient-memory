@@ -1,316 +1,104 @@
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
-import { ArrowRight, Clock, Eye, History, MapPin, SearchX } from "lucide-react";
-
-import { readCurrentRoom } from "@/ambient/api";
+import { Link, useNavigate, useParams } from "react-router";
+import { Eye, History, Search, SearchX } from "lucide-react";
 import { useBackend } from "@/ambient/use-backend";
-import type { Appearance, Bbox, Detection, Hotzone } from "@/ambient/types";
+import type { Sighting } from "@/ambient/types";
 import { BoxFrame } from "@/components/find/BoxFrame";
+import { SightingActions } from "@/components/find/SightingActions";
 import { NeoEmpty, Panel } from "@/components/ambient";
-import { StatusPill } from "@/components/ambient/StatusPill";
+import { Button } from "@/components/ui/button";
 import { useNow, usePoll } from "@/hooks/use-poll";
-import { labelColor } from "@/components/ambient/neo";
+import { parseSearch } from "@/lib/search";
 import { formatDateTime, relTime } from "@/lib/format";
-import { locationPhrase } from "@/lib/zones";
-import { cn } from "@/lib/utils";
 
-/** After this long without a sighting, stop presenting the answer as fact. */
-const STALE_MS = 2 * 60 * 60 * 1000;
-
-interface Confidence {
-  text: string;
-  className: string;
-}
-
-function confidenceBadge(conf: number | null, visibleNow: boolean): Confidence | null {
-  if (visibleNow) {
-    return {
-      text: "Visible right now",
-      className: "bg-acid text-[#161009]",
-    };
-  }
-  if (conf == null) return null;
-  if (conf >= 0.65) return { text: "Seen clearly", className: "bg-acid text-[#161009]" };
-  if (conf >= 0.4) return { text: "Partially visible", className: "bg-signal text-[#161009]" };
-  return { text: "Unclear — treat as a hunch", className: "bg-coal text-ash" };
-}
-
-export function FindResult() {
+export function FindResult({ history = false }: { history?: boolean }) {
   const { label = "" } = useParams();
-  const term = label.trim();
-  const { backend } = useBackend();
+  return <SearchView key={label} text={label} history={history} />;
+}
+
+function SearchView({ text, history }: { text: string; history: boolean }) {
+  const { backend, source } = useBackend();
+  const navigate = useNavigate();
+  const [draft, setDraft] = useState(text);
+  const [revision, setRevision] = useState(0);
+  const [limit, setLimit] = useState(100);
   const now = useNow(15_000);
-
-  const { data: detections, error: detError } = usePoll<Detection[]>(
-    () => backend.search(term),
-    5_000,
+  const { data: zones, error: zoneError } = usePoll(() => backend.zones(), 30_000, source);
+  const parsed = useMemo(() => parseSearch(text, (zones ?? []).map((z) => z.name)), [text, zones]);
+  const { data, loading, error } = usePoll(
+    () => zones && !parsed.error ? backend.find({ ...parsed.query, limit }) : Promise.resolve({ sightings: [], has_more: false }),
+    5_000, JSON.stringify([source, parsed.query, parsed.error, zones != null, revision, limit]),
   );
-  const { data: appearances } = usePoll<Appearance[]>(
-    () => backend.appearances({ label: term, merged: true, limit: 30 }),
-    8_000,
-  );
-  const { data: hotzonesForLabel } = usePoll<Hotzone[]>(
-    () => backend.hotzones(term),
-    8_000,
-  );
-  const { data: hotAll } = usePoll<Hotzone[]>(() => backend.hotzones(), 20_000);
-  const { data: zones } = usePoll(() => backend.zones(), 30_000);
-  const { data: roomHotzone } = usePoll(() => backend.roomHotzone(term, readCurrentRoom()), 8_000);
+  const rows = data?.sightings ?? [];
+  const latestByLabel = new Map<string, Sighting>();
+  for (const row of rows) if (!latestByLabel.has(row.label)) latestByLabel.set(row.label, row);
+  const refresh = () => setRevision((v) => v + 1);
+  const failure = error ?? zoneError;
+  const busy = loading || zones == null;
 
-  const [showExact, setShowExact] = useState(false);
-  const [pickedZone, setPickedZone] = useState<string | null>(null);
-
-  const zoneOptions = useMemo(() => {
-    const seen = new Set<string>();
-    const rows: Hotzone[] = [];
-    for (const h of hotzonesForLabel ?? []) {
-      if (!seen.has(h.zone)) {
-        seen.add(h.zone);
-        rows.push(h);
-      }
-    }
-    return rows;
-  }, [hotzonesForLabel]);
-
-  const latest: Detection | undefined = detections?.[0];
-  const lastSeenTs = latest?.timestamp ?? appearances?.[0]?.last_seen ?? null;
-  const lastSeenRel = lastSeenTs ? relTime(lastSeenTs, now) : "";
-  const stale =
-    lastSeenTs != null &&
-    Date.now() - new Date(lastSeenTs.replace(" ", "T") + "Z").getTime() > STALE_MS;
-
-  const lastVisit: Appearance | undefined = appearances?.[0];
-  const visibleNow = (lastVisit != null && lastVisit.left_at === null) ||
-    roomHotzone?.not_visible_now === false;
-
-  // Which box do we draw? The picked match's typical box, else the most recent
-  // detection's box. Falls back to zone-rect highlight only.
-  const activeZone = pickedZone ?? latest?.zone ?? zoneOptions[0]?.zone ?? null;
-  const pickedRow = zoneOptions.find((h) => h.zone === activeZone) ?? null;
-  const activeBox: Bbox | null = useMemo(() => {
-    if (pickedRow?.typical_box) {
-      const [x1, y1, x2, y2] = pickedRow.typical_box;
-      return { x1, y1, x2, y2, frame_w: 1280, frame_h: 720 };
-    }
-    if (pickedZone) return null; // zone-highlight only
-    if (latest?.box) return latest.box;
-    return null;
-  }, [pickedRow, pickedZone, latest?.box]);
-
-  const locationZone = activeZone ?? lastVisit?.zone_last ?? null;
-  const lastLocation = locationZone ? locationPhrase(locationZone) : null;
-
-  const conf = latest?.confidence ?? lastVisit?.avg_conf ?? pickedRow?.avg_conf ?? null;
-  const badge = confidenceBadge(conf, visibleNow);
-
-  const multiMatch = zoneOptions.length > 1;
-
-  if (!term) {
-    return <NeoEmpty icon={<SearchX />} title="Nothing to search" description="Type a thing above." />;
-  }
-
-  const neverSeen = detections?.length === 0 && appearances?.length === 0 && hotzonesForLabel?.length === 0;
-  const suggestions = useMemo(() => {
-    const out: string[] = [];
-    const seen = new Set<string>([term.toLowerCase()]);
-    for (const h of hotAll ?? []) {
-      if (!seen.has(h.label.toLowerCase())) {
-        seen.add(h.label.toLowerCase());
-        out.push(h.label);
-      }
-      if (out.length >= 8) break;
-    }
-    return out;
-  }, [hotAll, term]);
-
-  return (
-    <div className="space-y-6">
-      {/* Heading row */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className={cn(
-            "truncate border-2 border-black px-3 py-1 text-sm font-bold uppercase tracking-wide rounded-md",
-            labelColor(term),
-          )}>
-            {term}
-          </span>
-          <StatusPill />
-        </div>
-        <Link
-          to={`/find/${encodeURIComponent(term)}/history`}
-          className="flex shrink-0 items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-ash transition-colors hover:text-bone"
-        >
-          <History className="size-3.5" /> previous locations
-        </Link>
-      </div>
-
-      {detError ? (
-        <Panel title={`Search: ${term}`} icon={<MapPin />}>
-          <div className="flex items-center gap-3 rounded-md border-2 border-black bg-coal p-4 text-sm text-ash">
-            <span className="font-semibold text-bone">Could not search.</span>
-            <span className="text-ash/80">{detError.message}</span>
-          </div>
-        </Panel>
-      ) : neverSeen === true ? (
-        /* Never seen: friendly empty state, not an error */
-        <Panel title={`Search: ${term}`} icon={<SearchX />}>
-          <div className="space-y-5 py-6 text-center">
-            <p className="text-lg font-semibold text-bone">
-              Nothing named “{term}” here.
-            </p>
-            <p className="mx-auto max-w-md text-sm text-ash">
-              The room has never logged anything by that name. Try a different
-              word, or pick from the things it has seen:
-            </p>
-            <div className="flex flex-wrap justify-center gap-2">
-              {suggestions.map((s) => (
-                <Link
-                  key={s}
-                  to={`/find/${encodeURIComponent(s)}`}
-                  className={cn(
-                    "border-2 border-black px-3 py-1.5 text-xs font-bold uppercase tracking-wide rounded-md",
-                    labelColor(s),
-                  )}
-                >
-                  {s}
-                </Link>
-              ))}
-            </div>
-          </div>
-        </Panel>
-      ) : (
-        <>
-          {/* THE RESULT CARD */}
-          <Panel
-            title={`Result · ${term}`}
-            icon={<Eye />}
-            action={badge && (
-              <span className={cn(
-                "shrink-0 border-2 border-black px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] rounded-md",
-                badge.className,
-              )}>
-                {badge.text}
-              </span>
-            )}
-          >
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-              {/* The "photo" */}
-              <div className="space-y-3">
-                <BoxFrame
-                  zones={zones ?? []}
-                  box={activeBox}
-                  highlightZone={activeZone}
-                  ariaLabel={`Where "${term}" was last seen`}
-                  className="max-w-[520px]"
-                />
-                {multiMatch && (
-                  <div className="space-y-1.5">
-                    <p className="eyebrow">found in {zoneOptions.length} places — which one?</p>
-                    <div className="flex flex-wrap gap-2">
-                      {zoneOptions.map((z) => (
-                        <button
-                          key={z.zone}
-                          type="button"
-                          onClick={() => setPickedZone(z.zone === pickedZone ? null : z.zone)}
-                          className={cn(
-                            "border-2 border-black px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-md transition-all",
-                            z.zone === activeZone
-                              ? "bg-signal text-[#161009]"
-                              : "bg-coal text-ash hover:text-bone",
-                          )}
-                        >
-                          {z.zone} · {z.sightings}×
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* The words */}
-              <div className="flex flex-col gap-5">
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowExact((v) => !v)}
-                    className="text-left"
-                    title="Tap for the exact time"
-                  >
-                    <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-ash">last seen</p>
-                    <p className="text-2xl font-bold tracking-tight text-bone">
-                      {lastSeenRel || "no timestamp"}
-                    </p>
-                    {showExact && lastSeenTs && (
-                      <p className="tnum mt-1 text-xs text-ash">{formatDateTime(lastSeenTs)} (UTC)</p>
-                    )}
-                  </button>
-                </div>
-
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-ash">where</p>
-                  {lastLocation ? (
-                    <p className="text-lg font-semibold text-bone">
-                      {lastLocation.charAt(0).toUpperCase() + lastLocation.slice(1)}.
-                    </p>
-                  ) : (
-                    <p className="text-sm text-ash">somewhere in the frame</p>
-                  )}
-                  {!visibleNow && roomHotzone?.likely_location && (
-                    <p className="text-sm text-ash">
-                      If it moved since then: {roomHotzone.likely_location}.
-                    </p>
-                  )}
-                  {activeZone && roomHotzone == null && (
-                    <p className="text-sm text-ash">
-                      Best guess: {locationPhrase(activeZone)}.
-                    </p>
-                  )}
-                </div>
-
-                {stale && lastSeenRel && (
-                  <div className="rounded-md border-2 border-black bg-[#26200a] px-4 py-3 text-sm text-signal">
-                    It’s been a while — last seen {lastSeenRel}, so it may have moved.
-                  </div>
-                )}
-
-                {!visibleNow && lastVisit?.zone_first && lastVisit?.zone_last &&
-                  lastVisit.zone_first !== lastVisit.zone_last && (
-                  <p className="text-xs text-ash">
-                    It moved: {lastVisit.zone_first} → {lastVisit.zone_last}.
-                  </p>
-                )}
-
-                <Link
-                  to={`/find/${encodeURIComponent(term)}/history`}
-                  className="mt-auto flex items-center justify-center gap-2 border-2 border-black bg-coal px-4 py-3 text-sm font-bold text-bone shadow-[2px_2px_0_0_rgba(0,0,0,0.55)] transition-all hover:translate-x-px hover:translate-y-px hover:shadow-none rounded-lg"
-                >
-                  Not here? See previous locations
-                  <ArrowRight className="size-4" />
-                </Link>
-              </div>
-            </div>
-          </Panel>
-
-          {/* Supporting evidence, kept secondary */}
-          <Panel title="Where it usually lives" icon={<Clock />}>
-            {zoneOptions.length === 0 ? (
-              <p className="text-sm text-ash">Not enough history yet.</p>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {zoneOptions.slice(0, 6).map((h) => (
-                  <div key={h.zone} className="rounded-md border-2 border-black bg-coal p-3">
-                    <p className="text-sm font-bold uppercase tracking-wide text-bone">{h.zone}</p>
-                    <p className="tnum mt-1 text-[11px] text-ash">
-                      {h.sightings}× visits
-                      {h.last_seen ? ` · last ${relTime(h.last_seen, now)}` : ""}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-        </>
-      )}
+  return <div className="space-y-6">
+    <form className="flex gap-2" onSubmit={(e) => {
+      e.preventDefault();
+      if (draft.trim()) navigate(`/find/${encodeURIComponent(draft.trim())}`);
+    }}>
+      <label className="flex min-w-0 flex-1 items-center gap-2 rounded-md border-2 border-black bg-coal px-3">
+        <Search className="size-4 shrink-0 text-ash" />
+        <input aria-label="Search memory" maxLength={200} value={draft} onChange={(e) => setDraft(e.target.value)}
+          className="w-full bg-transparent py-3 outline-none" placeholder="mobile, keys yesterday, what was on my desk?" />
+      </label>
+      <Button type="submit" className="h-auto" disabled={!draft.trim()}>Search</Button>
+    </form>
+    <div className="space-y-2" aria-live="polite">
+      <p className="text-sm text-ash">Looking for <strong className="text-bone">{parsed.query.label ?? "all objects"}</strong>
+        {parsed.query.zone ? <> · at <strong className="text-bone">{parsed.query.zone}</strong></> : " · anywhere"}
+        {parsed.dateLabel ? <> · <strong className="text-bone">{parsed.dateLabel}</strong> (your local time)</> : " · any time"}
+      </p>
+      {parsed.alias && <p className="text-xs text-acid">“{parsed.alias}” is searched as “{parsed.query.label}”.</p>}
     </div>
-  );
+    {parsed.error ? <p role="alert" className="text-sm text-signal">{parsed.error}</p>
+      : failure ? <Panel title="Search unavailable" icon={<SearchX />}>
+        <p role="alert" className="text-sm text-ash">{failure.message}</p>
+        <Button className="mt-3" variant="outline" onClick={refresh}>Try again</Button>
+      </Panel>
+      : busy ? <p role="status" className="py-10 text-center text-ash">Searching recorded sightings…</p>
+      : rows.length === 0 ? <NeoEmpty icon={<SearchX />} title="No matching sightings"
+        description="Nothing recorded matches these filters. Try another object, a saved zone name, or a wider date range." />
+      : <>
+        {!history && <div className="grid gap-4 md:grid-cols-2">
+          {[...latestByLabel.values()].map((s) => <Panel key={`${source}:${s.label}`} title={s.label} icon={<Eye />}>
+            <div className="space-y-3">
+              <BoxFrame zones={zones ?? []} box={s.box} highlightZone={s.zone} ariaLabel={`${s.label}: ${s.zone}`} />
+              <p className="text-xl font-bold">{s.zone}</p>
+              <p className="text-sm text-ash">
+                {parsed.dateLabel ? "Recorded" : "Last recorded"} {relTime(s.timestamp, now)}
+                <span className="block text-xs">{formatDateTime(s.timestamp)} · local time</span>
+              </p>
+              {s.active && !parsed.dateLabel && <p className="text-xs font-bold text-acid">Recently visible · visit still open</p>}
+              {s.corrected ? <p className="text-xs text-acid">Corrected by you</p>
+                : s.confidence != null && <p className="text-xs text-ash">{Math.round(s.confidence * 100)}% detection confidence</p>}
+              <SightingActions sighting={s} zones={zones ?? []} onChange={refresh} />
+            </div>
+          </Panel>)}
+        </div>}
+        <details open={history} className="neo-panel p-4">
+          <summary className="cursor-pointer text-sm font-bold">Matching observations · {rows.length}{data?.has_more ? "+" : ""}</summary>
+          <p className="my-3 text-xs text-ash">Recorded detections and the latest measured position of each visit. Positions between observations are not inferred.</p>
+          <div className="divide-y-2 divide-black/50">
+            {rows.map((s) => <div key={`${source}:${s.kind}:${s.id}`} className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <div className="space-y-1">
+                <p className="font-semibold">{s.label} · {s.zone}</p>
+                <p className="text-xs text-ash">{formatDateTime(s.timestamp)} · {s.kind === "appearance" ? "latest visit position" : "detection"}{s.corrected ? " · corrected" : ""}</p>
+              </div>
+              <SightingActions sighting={s} zones={zones ?? []} onChange={refresh} />
+            </div>)}
+          </div>
+        </details>
+        {data?.has_more && (limit < 500 ? <Button variant="outline" onClick={() => setLimit(500)}>Show up to 500 observations</Button>
+          : <p className="text-sm text-ash">Showing the latest 500 matches. Add a date or place to narrow the search.</p>)}
+        {!history && <Link className="inline-flex items-center gap-2 text-sm text-ash hover:text-bone" to={`/find/${encodeURIComponent(text)}/history`}>
+          <History className="size-4" /> Open matching history
+        </Link>}
+      </>}
+    <p className="text-xs text-ash">Try “where is my mobile?”, “keys yesterday”, “phone on my desk today”, or “what was on my desk?”</p>
+  </div>;
 }

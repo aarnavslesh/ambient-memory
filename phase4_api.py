@@ -10,16 +10,17 @@ Docs: http://127.0.0.1:8000/docs (Swagger UI, auto-generated)
 """
 import time
 import os
-import sys
 import json
-import threading
+from datetime import datetime, timezone
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 import phase3_database as db
 import phase3_hotzones as hz
+import phase3_search as search_db
 
 # PID file the detector writes to so the API can track it
 DETECTOR_PID_FILE = "/tmp/ambient_detector.pid"
@@ -30,10 +31,11 @@ def _is_detector_running() -> bool:
     if not os.path.exists(DETECTOR_PID_FILE):
         return False
     try:
-        pid = int(open(DETECTOR_PID_FILE).read().strip())
+        with open(DETECTOR_PID_FILE) as f:
+            pid = int(f.read().strip())
         os.kill(pid, 0)  # signal 0 = exists check, doesn't send a signal
         return True
-    except (ValueError, ProcessLookupError, PermissionError):
+    except (ValueError, OSError):
         return False
 
 app = FastAPI(title="Ambient Memory API", version="0.1.1")
@@ -46,39 +48,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# When the detector exits, auto-shut down the API so the user doesn't
-# have to manually kill it. Starts the monitor on uvicorn startup.
-_shutdown_requested = False
-
-def _monitor_detector_exit():
-    global _shutdown_requested
-    while not _shutdown_requested:
-        if not _is_detector_running():
-            print("[api] Detector process no longer running — shutting down API.")
-            _shutdown_requested = True
-            # Schedule shutdown after a brief delay so any in-flight requests can complete
-            threading.Timer(2.0, _request_api_shutdown).start()
-            break
-        import time as _time
-        _time.sleep(2.0)
-
-
-def _request_api_shutdown():
-    """Request the FastAPI process to shut down cleanly."""
-    sys.exit(0)
-
-
-if __name__ == "__main__":
-    # Start the monitor thread when the API server starts running.
-    # This way the API can be imported without immediately shutting down,
-    # but the monitor activates as soon as uvicorn begins serving.
-    monitor = threading.Thread(target=_monitor_detector_exit, daemon=True)
-    monitor.start()
-    
-    import uvicorn
-    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
-
 
 @app.get("/health")
 def health():
@@ -97,8 +66,11 @@ def detector_status():
     try:
         with open(DETECTOR_STATUS_FILE, "r") as f:
             status = json.load(f)
+        age = time.time() - datetime.strptime(status["last_detection"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
+        if not _is_detector_running() or not 0 <= age <= 30:
+            raise ValueError("stale heartbeat")
         return status
-    except (FileNotFoundError, json.JSONDecodeError):
+    except (OSError, ValueError, KeyError, TypeError):
         return {"is_active": False, "fps": 0.0, "objects": 0, "labels": []}
 
 
@@ -109,19 +81,15 @@ def stats():
 
 
 @app.get("/detections")
-def detections(limit: int = 50, label: str | None = None,
+def detections(limit: Annotated[int, Query(ge=1, le=500)] = 50, label: str | None = None,
                since: str | None = None):
     """Recent raw detections, newest first. Optional label substring + since."""
-    rows = db.get_recent_detections(limit)
-    if label:
-        rows = [r for r in rows if label.lower() in r["label"].lower()]
-    if since:
-        rows = [r for r in rows if r["timestamp"] >= since]
+    rows = db.get_recent_detections(limit, label, since)
     return rows
 
 
 @app.get("/appearances")
-def appearances(limit: int = 50, label: str | None = None,
+def appearances(limit: Annotated[int, Query(ge=1, le=500)] = 50, label: str | None = None,
                 active: bool = False, merged: bool = True):
     """Object visits (the movement trail). Each row gains a friendly zone name
     for its first and last box."""
@@ -130,8 +98,8 @@ def appearances(limit: int = 50, label: str | None = None,
     for r in rows:
         first_box = (r["first_x1"], r["first_y1"], r["first_x2"], r["first_y2"])
         last_box = (r["last_x1"], r["last_y1"], r["last_x2"], r["last_y2"])
-        r["zone_first"] = db.zone_for_box(first_box)
-        r["zone_last"] = db.zone_for_box(last_box)
+        r["zone_first"] = r.get("corrected_zone") or db.zone_for_box(first_box)
+        r["zone_last"] = r.get("corrected_zone") or db.zone_for_box(last_box)
     return rows
 
 
@@ -144,29 +112,96 @@ def search(label: str = Query(..., min_length=1), since: str | None = Query(defa
     return db.search_by_label(label, since)
 
 
+@app.get("/find")
+def find(label: str | None = Query(None, max_length=120),
+         zone: str | None = Query(None, max_length=120),
+         since: str | None = None, until: str | None = None,
+         limit: int = Query(100, ge=1, le=500)):
+    """Search labels, named places and UTC observation times; corrections apply first."""
+    try:
+        for value in (since, until):
+            if value:
+                if datetime.strptime(value, "%Y-%m-%d %H:%M:%S").strftime("%Y-%m-%d %H:%M:%S") != value:
+                    raise ValueError()
+        if since and until and since >= until:
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(422, "Use UTC YYYY-MM-DD HH:MM:SS timestamps with since before until")
+    return search_db.find_sightings(label=label, zone=zone, since=since, until=until, limit=limit)
+
+
+class CorrectionIn(BaseModel):
+    label: str | None = Field(None, max_length=120)
+    zone: str | None = Field(None, max_length=120)
+    dismissed: bool = False
+
+    @field_validator("label", "zone")
+    @classmethod
+    def clean_text(cls, value):
+        if value is not None:
+            value = " ".join(value.split())
+            if not value:
+                raise ValueError("Use null to retain the original value")
+        return value
+
+
+@app.get("/corrections")
+def corrections():
+    return search_db.find_sightings(limit=500, corrections_only=True)
+
+
+@app.put("/corrections/{kind}/{target_id}", status_code=204)
+def correct_sighting(kind: Literal["detection", "appearance"], target_id: int, correction: CorrectionIn):
+    try:
+        search_db.save_correction(kind, target_id, **correction.model_dump())
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.delete("/corrections/{kind}/{target_id}", status_code=204)
+def undo_correction(kind: Literal["detection", "appearance"], target_id: int):
+    search_db.undo_correction(kind, target_id)
+
+
 @app.get("/zones")
 def zones():
     return db.get_zones()
 
 
 class ZoneIn(BaseModel):
-    name: str
-    x1: int
-    y1: int
-    x2: int
-    y2: int
+    name: str = Field(min_length=1, max_length=120)
+    x1: int = Field(ge=0, le=1280)
+    y1: int = Field(ge=0, le=720)
+    x2: int = Field(ge=0, le=1280)
+    y2: int = Field(ge=0, le=720)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Zone name is required")
+        return value
+
+    @model_validator(mode="after")
+    def nonempty(self):
+        if self.x1 == self.x2 or self.y1 == self.y2:
+            raise ValueError("Draw a rectangle with nonzero width and height")
+        return self
 
 
 @app.post("/zones")
 def add_zone(zone: ZoneIn):
     """Add (or update) a named zone. Coordinates are pixels in 1280x720 space."""
     db.add_zone(zone.name, (zone.x1, zone.y1, zone.x2, zone.y2))
+    hz._zones_cache = None
     return {"added": zone.name}
 
 
 @app.delete("/zones/{name}")
 def remove_zone(name: str):
     ok = db.remove_zone(name)
+    hz._zones_cache = None
     if not ok:
         raise HTTPException(status_code=404, detail=f"No zone named '{name}'")
     return {"removed": name}

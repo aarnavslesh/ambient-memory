@@ -17,6 +17,7 @@ export function useNow(intervalMs = 1000): Date {
 export function usePoll<T>(
   fn: () => Promise<T>,
   intervalMs = 3000,
+  refreshKey = "",
 ): { data: T | null; loading: boolean; error: Error | null } {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
@@ -33,6 +34,9 @@ export function usePoll<T>(
 
   useEffect(() => {
     let mounted = true;
+    setData(null);
+    setLoading(true);
+    setError(null);
     let timer: ReturnType<typeof setInterval> | null = null;
     let inFlight = false;
 
@@ -41,7 +45,7 @@ export function usePoll<T>(
       inFlight = true;
       try {
         const result = await fnRef.current();
-        if (mounted) setData(result);
+        if (mounted) { setData(result); setError(null); }
       } catch (err) {
         if (mounted) setError(err instanceof Error ? err : new Error(String(err)));
       }      finally {
@@ -80,7 +84,7 @@ export function usePoll<T>(
       stop();
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [intervalMs]);
+  }, [intervalMs, refreshKey]);
 
   return { data, loading, error };
 }

@@ -5,7 +5,6 @@ import {
   Panel,
   DetectionRow,
   StatusPill,
-  DemoBanner,
   NeoEmpty,
 } from "@/components/ambient";
 import { Sparkles, Store, Eye, Bell } from "lucide-react";
@@ -29,7 +28,6 @@ export function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <DemoBanner />
 
       <div className="flex items-center gap-3">
         <StatusPill />

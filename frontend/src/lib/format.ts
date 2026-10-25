@@ -18,7 +18,8 @@ export function formatTime(ts: string): string {
   if (!ts) return "";
   const p = parseApiTime(ts);
   if (!p) return ts;
-  return `${pad(p.h)}:${pad(p.mi)}:${pad(p.s)}`;
+  const d = new Date(Date.UTC(p.y, p.mo, p.d, p.h, p.mi, p.s));
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 export function formatClock(d: Date): string {
@@ -33,7 +34,7 @@ export function formatDateTime(ts: string): string {
   if (!ts) return "";
   const p = parseApiTime(ts);
   if (!p) return ts;
-  const d = new Date(p.y, p.mo, p.d, p.h, p.mi, p.s);
+  const d = new Date(Date.UTC(p.y, p.mo, p.d, p.h, p.mi, p.s));
   return d.toLocaleString("en-US", {
     month: "short",
     day: "numeric",
@@ -54,7 +55,7 @@ export function relTime(ts: string, now = new Date()): string {
   if (!ts) return "";
   const p = parseApiTime(ts);
   if (!p) return ts;
-  const then = new Date(p.y, p.mo, p.d, p.h, p.mi, p.s).getTime();
+  const then = Date.UTC(p.y, p.mo, p.d, p.h, p.mi, p.s);
   const diffMs = now.getTime() - then;
   if (diffMs < 0) return "just now";
   const min = Math.floor(diffMs / 60_000);

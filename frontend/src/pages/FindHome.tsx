@@ -74,7 +74,8 @@ export function FindHome() {
             type="text"
             value={listening ? voice.interim || "listening…" : query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="phone, keys, wallet…"
+            maxLength={200}
+            placeholder="mobile, keys yesterday…"
             aria-label="What are you looking for?"
             className="w-full bg-transparent py-4 text-xl font-semibold text-bone placeholder:text-ash/60 outline-none"
           />
@@ -105,6 +106,13 @@ export function FindHome() {
           </span>
         )}
       </form>
+
+      <div className="flex max-w-2xl flex-wrap justify-center gap-2 text-xs text-ash">
+        <span>Try:</span>
+        {["where is my mobile?", "keys yesterday", "what was on my desk?"].map((example) => (
+          <button key={example} type="button" className="underline underline-offset-4 hover:text-bone" onClick={() => go(example)}>{example}</button>
+        ))}
+      </div>
 
       {/* Quick-access chips */}
       <div className="flex flex-wrap items-center justify-center gap-2">

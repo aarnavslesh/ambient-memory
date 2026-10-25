@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "url";
@@ -8,7 +8,6 @@ import fs from "node:fs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, ".");
-const srcDir = resolve(__dirname, "src");
 /** The Python detector project lives one level above the frontend. */
 const projectRoot = resolve(__dirname, "..");
 const pythonBin = resolve(projectRoot, ".venv/bin/python");
@@ -24,6 +23,38 @@ const PROJECT_ROOT_FILES = new Set([
 ]);
 
 const noHmr = process.env.VITE_NO_HMR === "1";
+
+async function sourceManifest() {
+  const names = [...PROJECT_ROOT_FILES, "package-lock.json"];
+  const walk = async (dir: string) => {
+    for (const entry of await fs.promises.readdir(resolve(root, dir), { withFileTypes: true })) {
+      const name = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) await walk(name);
+      else if (entry.isFile() && /\.(tsx?|css|svg|mjs)$/.test(name)) names.push(name);
+    }
+  };
+  await walk("src");
+  if (fs.existsSync(resolve(root, "tests"))) await walk("tests");
+  return { files: await Promise.all(names.sort().map(async (name) => ({ name, text: await fs.promises.readFile(resolve(root, name), "utf8") }))) };
+}
+
+function sourceExportPlugin(): Plugin {
+  return {
+    name: "ambient-source-export",
+    configureServer(server) {
+      server.middlewares.use("/source-manifest.json", (_req, res) => {
+        void sourceManifest().then((manifest) => {
+          res.setHeader("Content-Type", "application/json");
+          res.setHeader("Cache-Control", "no-store");
+          res.end(JSON.stringify(manifest));
+        }).catch(() => { res.statusCode = 500; res.end("Could not collect source files"); });
+      });
+    },
+    async generateBundle() {
+      this.emitFile({ type: "asset", fileName: "source-manifest.json", source: JSON.stringify(await sourceManifest()) });
+    },
+  };
+}
 
 /* ────────────────────────────────────────────────────────────────────────
    Backend control (dev only).
@@ -80,7 +111,7 @@ async function detectorRunning(timeoutMs = 2000): Promise<boolean> {
   return false;
 }
 
-function spawnScript(script: string): boolean {
+async function spawnScript(script: string): Promise<boolean> {
   const scriptPath = resolve(projectRoot, script);
   if (!fs.existsSync(scriptPath) || !fs.existsSync(pythonBin)) return false;
   try {
@@ -92,8 +123,11 @@ function spawnScript(script: string): boolean {
       detached: true,
       stdio: ["ignore", out, out],
     });
-    child.unref();
-    return child.pid != null;
+    fs.closeSync(out);
+    return await new Promise<boolean>((resolveDone) => {
+      child.once("error", () => resolveDone(false));
+      child.once("spawn", () => { child.unref(); resolveDone(true); });
+    });
   } catch {
     return false;
   }
@@ -136,7 +170,7 @@ function backendControlPlugin() {
 
           if (await apiAlive()) {
             already.push("phase4_api.py");
-          } else if (spawnScript("phase4_api.py")) {
+          } else if (await spawnScript("phase4_api.py")) {
             started.push("phase4_api.py");
             const up = await waitForApi();
             if (!up) failed.push("phase4_api.py (did not answer /health)");
@@ -147,7 +181,7 @@ function backendControlPlugin() {
           const detUp = await detectorRunning();
           if (detUp) {
             already.push("phase2_detector.py");
-          } else if (spawnScript("phase2_detector.py")) {
+          } else if (await spawnScript("phase2_detector.py")) {
             started.push("phase2_detector.py");
           } else {
             failed.push("phase2_detector.py (could not spawn)");
@@ -169,57 +203,7 @@ function backendControlPlugin() {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), backendControlPlugin(), {
-    name: "ambient-serve-src",
-    configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
-        // Serve raw source for inspection ONLY when the caller asks for it
-        // with ?raw, so the module transform pipeline (React Refresh, HMR, proper
-        // JS MIME types) stays intact for the running app.
-        const urlObj = new URL(req.url ?? "/", "http://localhost");
-        const params = new URLSearchParams(urlObj.search);
-        const raw = params.has("raw");
-        const urlPath = urlObj.pathname;
-        const rootFile = PROJECT_ROOT_FILES.has(urlPath.slice(1));
-        let filePath: string | null = null;
-
-        if (urlPath.startsWith("/src/") && raw) {
-          filePath = resolve(srcDir, urlPath.slice("/src/".length));
-        } else if (rootFile && raw) {
-          filePath = resolve(root, urlPath.slice(1));
-        }
-
-        if (!filePath) return next();
-        if (!filePath.startsWith(srcDir) && !filePath.startsWith(root)) {
-          return next();
-        }
-
-        try {
-          const stats = await fs.promises.stat(filePath);
-          if (!stats.isFile()) return next();
-
-          const content = await fs.promises.readFile(filePath, "utf-8");
-          const ext = filePath.slice(filePath.lastIndexOf("."));
-          const ct: Record<string, string> = {
-            ".tsx": "text/plain; charset=utf-8",
-            ".ts": "text/plain; charset=utf-8",
-            ".css": "text/plain; charset=utf-8",
-            ".json": "application/json; charset=utf-8",
-            ".html": "text/html; charset=utf-8",
-            ".svg": "image/svg+xml",
-            ".js": "text/plain; charset=utf-8",
-            ".mjs": "text/plain; charset=utf-8",
-          };
-          res.statusCode = 200;
-          res.setHeader("Content-Type", ct[ext] ?? "application/octet-stream");
-          res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-          res.end(content);
-        } catch {
-          next();
-        }
-      });
-    },
-  }],
+  plugins: [react(), tailwindcss(), backendControlPlugin(), sourceExportPlugin()],
   resolve: {
     alias: { "@": resolve(__dirname, "./src") },
   },

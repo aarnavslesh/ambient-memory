@@ -10,6 +10,10 @@ import type {
   RoomHotzone,
   RoomsResponse,
   Stats,
+  SearchQuery,
+  SearchResults,
+  Sighting,
+  SightingCorrection,
   Zone,
 } from "./types";
 
@@ -19,11 +23,8 @@ import type {
    explored (and verified) with live-feeling data. Clearly labelled in-app.
    ──────────────────────────────────────────────────────────────────────── */
 
-const pad = (n: number) => String(n).padStart(2, "0");
 const apiTime = (d: Date): string =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(
-    d.getMinutes(),
-  )}:${pad(d.getSeconds())}`;
+  d.toISOString().slice(0, 19).replace("T", " ");
 
 /** Small deterministic PRNG so the "room" is stable between reloads. */
 function mulberry32(seed: number) {
@@ -78,6 +79,7 @@ export class Simulator {
   private seq = 0;
   private lastEmit = 0;
   private started = false;
+  private edits = new Map<string, SightingCorrection>();
 
   constructor(seed = 20260810) {
     this.rng = mulberry32(seed);
@@ -173,6 +175,7 @@ export class Simulator {
         ts += step;
       }
       this.history.push({
+        id: `visit-${this.seq++}`,
         label: ev.spec.label,
         first_seen: apiTime(new Date(ev.from)),
         last_seen: apiTime(new Date(ev.to)),
@@ -226,6 +229,7 @@ export class Simulator {
       let row = this.activeRows.get(label);
       if (!row) {
         row = {
+          id: `visit-${this.seq++}`,
           label,
           first_seen: ts,
           last_seen: ts,
@@ -268,9 +272,72 @@ export class Simulator {
 
   /* ── Backend API ── */
 
+  private effectiveDetections(): Detection[] {
+    return this.records.flatMap((d) => {
+      const edit = this.edits.get(`detection:${d.id}`);
+      return edit?.dismissed ? [] : [{ ...d, label: edit?.label ?? d.label, zone: edit?.zone ?? d.zone }];
+    });
+  }
+
+  private effectiveAppearances(): Appearance[] {
+    return this.allAppearances().flatMap((a) => {
+      const edit = this.edits.get(`appearance:${a.id}`);
+      return edit?.dismissed ? [] : [{ ...a, label: edit?.label ?? a.label,
+        zone_first: edit?.zone ?? a.zone_first, zone_last: edit?.zone ?? a.zone_last }];
+    });
+  }
+
+  private sightingRows(): Sighting[] {
+    const rows: Sighting[] = [
+      ...this.records.map((d): Sighting => ({
+        id: d.id, kind: "detection", label: d.label, original_label: d.label,
+        zone: d.zone ?? "somewhere", original_zone: d.zone ?? "somewhere",
+        timestamp: d.timestamp, confidence: d.confidence, active: false,
+        corrected: false, dismissed: false, box: d.box,
+      })),
+      ...this.allAppearances().map((a): Sighting => ({
+        id: a.id!, kind: "appearance", label: a.label, original_label: a.label,
+        zone: a.zone_last, original_zone: a.zone_last, timestamp: a.last_seen,
+        confidence: a.avg_conf, active: a.left_at == null && Date.now() - new Date(a.last_seen.replace(" ", "T") + "Z").getTime() < 300_000,
+        corrected: false, dismissed: false,
+      })),
+    ];
+    return rows.map((row) => {
+      const edit = this.edits.get(`${row.kind}:${row.id}`);
+      return edit ? { ...row, label: edit.label ?? row.label, zone: edit.zone ?? row.zone,
+        corrected: true, dismissed: !!edit.dismissed, active: row.active && !edit.dismissed,
+        box: edit.zone ? undefined : row.box } : row;
+    }).sort((a, b) => b.timestamp.localeCompare(a.timestamp) || a.kind.localeCompare(b.kind) || b.id.localeCompare(a.id));
+  }
+
+  find(query: SearchQuery): SearchResults {
+    this.emit();
+    const rows = this.sightingRows().filter((r) => !r.dismissed &&
+      (!query.label || (` ${r.label.toLowerCase()}`).includes(` ${query.label.toLowerCase()}`)) &&
+      (!query.zone || r.zone.toLowerCase() === query.zone.toLowerCase()) &&
+      (!query.since || r.timestamp >= query.since) && (!query.until || r.timestamp < query.until));
+    const limit = query.limit ?? 100;
+    return { sightings: rows.slice(0, limit), has_more: rows.length > limit };
+  }
+
+  correctSighting(kind: Sighting["kind"], id: string, correction: SightingCorrection): void {
+    this.ensure();
+    if (!this.sightingRows().some((r) => r.kind === kind && r.id === id)) throw new Error("Sighting no longer exists");
+    this.edits.set(`${kind}:${id}`, { ...correction });
+  }
+
+  undoCorrection(kind: Sighting["kind"], id: string): void {
+    this.edits.delete(`${kind}:${id}`);
+  }
+
+  corrections(): Sighting[] {
+    this.ensure();
+    return this.sightingRows().filter((r) => r.corrected).slice(0, 500);
+  }
+
   stats(): Stats {
     this.emit();
-    const dets = this.records;
+    const dets = this.effectiveDetections();
     if (dets.length === 0) {
       return {
         total_detections: 0,
@@ -303,7 +370,7 @@ export class Simulator {
 
   detections(query: DetectionQuery = {}): Detection[] {
     this.emit();
-    let rows = this.records;
+    let rows = this.effectiveDetections();
     if (query.label) {
       const needle = query.label.toLowerCase();
       rows = rows.filter((d) => d.label.toLowerCase().includes(needle));
@@ -316,10 +383,10 @@ export class Simulator {
 
   appearances(query: AppearanceQuery = {}): Appearance[] {
     this.emit();
-    let rows = this.allAppearances();
+    let rows = this.effectiveAppearances();
     if (query.label) {
       const needle = query.label.toLowerCase();
-      rows = rows.filter((a) => a.label.toLowerCase().includes(needle));
+      rows = rows.filter((a) => a.label.toLowerCase() === needle);
     }
     if (query.active) rows = rows.filter((a) => a.left_at === null);
     return rows.slice(0, query.limit ?? 200);
@@ -328,7 +395,7 @@ export class Simulator {
   search(label: string): Detection[] {
     this.emit();
     const needle = label.toLowerCase();
-    return this.records.filter((d) => d.label.toLowerCase().includes(needle)).slice(0, 120);
+    return this.effectiveDetections().filter((d) => d.label.toLowerCase().includes(needle)).slice(0, 120);
   }
 
   zones(): Zone[] {
@@ -337,7 +404,10 @@ export class Simulator {
 
   createZone(zone: Zone): void {
     const name = zone.name.trim();
-    if (!name) throw new Error("Zone name is required");
+    if (!name || name.length > 120) throw new Error("Zone name must contain 1–120 characters");
+    if (![zone.x, zone.y, zone.w, zone.h].every(Number.isFinite) || zone.x < 0 || zone.y < 0 || zone.w <= 0 || zone.h <= 0 || zone.x + zone.w > 640 || zone.y + zone.h > 480) {
+      throw new Error("Draw a rectangle within the camera grid");
+    }
     if (this.zoneList.some((z) => z.name.toLowerCase() === name.toLowerCase())) {
       throw new Error(`A zone named "${name}" already exists`);
     }
@@ -357,12 +427,18 @@ export class Simulator {
   hotzones(_label?: string, _useAppearances = true): Hotzone[] {
     this.emit();
     // Build a quick per-(label,zone) tally from the recorded detections.
-    const tally = new Map<string, { sightings: number; last_seen: string | null; confSum: number; confCount: number }>();
-    for (const d of this.records) {
+    const tally = new Map<string, { sightings: number; weight: number; first_seen: string; last_seen: string; confSum: number; confCount: number }>();
+    const observations = _useAppearances
+      ? this.effectiveAppearances().map((a) => ({ label: a.label, zone: a.zone_last, timestamp: a.last_seen, confidence: a.avg_conf }))
+      : this.effectiveDetections();
+    for (const d of observations) {
+      if (_label && d.label.toLowerCase() !== _label.toLowerCase()) continue;
       const key = `${d.label}\u0000${d.zone}`;
-      const entry = tally.get(key) ?? { sightings: 0, last_seen: null, confSum: 0, confCount: 0 };
+      const entry = tally.get(key) ?? { sightings: 0, weight: 0, first_seen: d.timestamp, last_seen: d.timestamp, confSum: 0, confCount: 0 };
       entry.sightings += 1;
-      if (entry.last_seen == null || d.timestamp > entry.last_seen) entry.last_seen = d.timestamp;
+      entry.weight += 0.5 ** (Math.max(0, Date.now() - Date.parse(d.timestamp.replace(" ", "T") + "Z")) / (30 * 86400000));
+      if (d.timestamp > entry.last_seen) entry.last_seen = d.timestamp;
+      if (d.timestamp < entry.first_seen) entry.first_seen = d.timestamp;
       entry.confSum += d.confidence ?? 0;
       entry.confCount += 1;
       tally.set(key, entry);
@@ -370,29 +446,34 @@ export class Simulator {
     const out: Hotzone[] = [];
     for (const [key, entry] of tally) {
       const [label, zone] = key.split("\u0000");
+      const rectangle = this.zoneList.find((z) => z.name === zone);
+      const [row, col] = zone.split("-");
+      const gridRow = ["top", "middle", "bottom"].indexOf(row);
+      const gridCol = ["left", "center", "right"].indexOf(col);
+      const isGrid = gridRow >= 0 && gridCol >= 0;
       out.push({
         label,
         zone,
         sightings: entry.sightings,
-        weighted_sightings: entry.sightings,
+        weighted_sightings: entry.weight,
         last_seen: entry.last_seen,
-        first_seen: entry.last_seen ?? null,
+        first_seen: entry.first_seen,
         avg_conf: entry.confCount > 0 ? entry.confSum / entry.confCount : null,
         typical_box: null,
-        zone_x: 0,
-        zone_y: 0,
-        zone_w: 0,
-        zone_h: 0,
+        zone_x: rectangle ? rectangle.x / 640 : isGrid ? gridCol / 3 : 0,
+        zone_y: rectangle ? rectangle.y / 480 : isGrid ? gridRow / 3 : 0,
+        zone_w: rectangle ? rectangle.w / 640 : isGrid ? 1 / 3 : 0,
+        zone_h: rectangle ? rectangle.h / 480 : isGrid ? 1 / 3 : 0,
       });
     }
-    out.sort((a, b) => b.sightings - a.sightings);
+    out.sort((a, b) => b.weighted_sightings - a.weighted_sightings);
     return out.slice(0, 60);
   }
 
   activeNow(): ActiveObject[] {
     this.emit();
     const out: ActiveObject[] = [];
-    for (const row of this.activeRows.values()) {
+    for (const row of this.effectiveAppearances().filter((a) => a.left_at == null)) {
       out.push({
         label: row.label,
         first_seen: row.first_seen,
@@ -452,6 +533,10 @@ export const simApi: Backend = {
   detections: async (query) => simulator.detections(query),
   appearances: async (query) => simulator.appearances(query),
   search: async (label) => simulator.search(label),
+  find: async (query) => simulator.find(query),
+  correctSighting: async (kind, id, correction) => simulator.correctSighting(kind, id, correction),
+  undoCorrection: async (kind, id) => simulator.undoCorrection(kind, id),
+  corrections: async () => simulator.corrections(),
   zones: async () => simulator.zones(),
   createZone: async (zone) => simulator.createZone(zone),
   deleteZone: async (name) => simulator.deleteZone(name),

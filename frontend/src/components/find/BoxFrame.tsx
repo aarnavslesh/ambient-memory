@@ -113,8 +113,14 @@ export function BoxFrame({ zones, box, highlightZone, className, ariaLabel }: Bo
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    const highlight = (zones ?? []).find((z) => z.name === highlightZone) ?? null;
-    draw(canvas, zones ?? [], box ? toCamRect(box) : null, highlight);
+    let highlight = (zones ?? []).find((z) => z.name === highlightZone) ?? null;
+    const grid = /^(top|middle|bottom)-(left|center|right)$/.exec(highlightZone ?? "");
+    if (!highlight && grid) {
+      highlight = { name: highlightZone!, x: ["left", "center", "right"].indexOf(grid[2]) * CAM_W / 3,
+        y: ["top", "middle", "bottom"].indexOf(grid[1]) * CAM_H / 3, w: CAM_W / 3, h: CAM_H / 3 };
+    }
+    const displayedZones = highlight && !(zones ?? []).includes(highlight) ? [...(zones ?? []), highlight] : zones ?? [];
+    draw(canvas, displayedZones, box ? toCamRect(box) : null, highlight);
   }, [zones, box, highlightZone]);
 
   return (

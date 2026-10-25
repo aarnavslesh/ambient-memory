@@ -15,31 +15,41 @@ import type { Zone } from "@/ambient/types";
 
 export function Zones() {
   const { backend } = useBackend();
-  const { data: zones, loading, error } = usePoll(() => backend.zones(), 4000);
+  const [revision, setRevision] = useState(0);
+  const { data: zones, loading, error } = usePoll(() => backend.zones(), 4000, String(revision));
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [draft, setDraft] = useState<Zone | null>(null);
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
   const startCreate = () => {
-    setDraft({ name: "", x: 0, y: 0, w: 1, h: 1 });
+    setDraft(null);
+    setSaveError("");
     setName("");
     setCreating(true);
   };
 
   const commit = async () => {
-    if (!draft || !name.trim()) return;
+    if (saving || !draft || draft.w < 4 || draft.h < 4 || !name.trim()) return;
+    if (zones?.some((z) => z.name.toLowerCase() === name.trim().toLowerCase())) {
+      setSaveError("That name already exists. Choose a different zone name."); return;
+    }
+    setSaving(true); setSaveError("");
     try {
       await backend.createZone({ ...draft, name: name.trim() });
       setCreating(false);
       setDraft(null);
       setName("");
+      setRevision((v) => v + 1);
     } catch (err) {
-      console.error("zone create failed", err);
-    }
+      setSaveError(err instanceof Error ? err.message : "Could not save zone");
+    } finally { setSaving(false); }
   };
 
   const cancelCreate = () => {
+    if (saving) return;
     setCreating(false);
     setDraft(null);
     setName("");
@@ -48,17 +58,20 @@ export function Zones() {
   const confirmDelete = (name: string) => setDeleteTarget(name);
 
   const remove = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || saving) return;
+    setSaving(true); setSaveError("");
     try {
       await backend.deleteZone(deleteTarget);
+      setDeleteTarget(null);
+      setRevision((v) => v + 1);
     } catch (err) {
-      console.error("zone delete failed", err);
-    }
-    setDeleteTarget(null);
+      setSaveError(err instanceof Error ? err.message : "Could not delete zone");
+    } finally { setSaving(false); }
   };
 
   return (
     <div className="space-y-6">
+      {saveError && <p role="alert" className="text-sm text-signal">{saveError}</p>}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <StatusPill />
@@ -158,10 +171,10 @@ export function Zones() {
                 type="button"
                 size="sm"
                 onClick={commit}
-                disabled={!name.trim()}
+                disabled={saving || !name.trim() || !draft || draft.w < 4 || draft.h < 4}
                 className="rounded-lg"
               >
-                Save zone
+                {saving ? "Saving…" : "Save zone"}
               </Button>
             </div>
           }
@@ -177,6 +190,7 @@ export function Zones() {
                 Zone name
               </label>
               <input
+                maxLength={120}
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -219,6 +233,7 @@ export function Zones() {
                 variant="destructive"
                 size="sm"
                 onClick={remove}
+                disabled={saving}
                 className="rounded-lg"
               >
                 Delete

@@ -45,8 +45,11 @@ export function useVoice(onFinal: (text: string) => void): Voice {
 
   useEffect(() => {
     return () => {
+      const rec = recRef.current;
+      recRef.current = null;
+      if (rec) { rec.onresult = null; rec.onend = null; rec.onerror = null; }
       try {
-        recRef.current?.stop();
+        rec?.stop();
       } catch {
         /* already stopped */
       }
@@ -96,6 +99,7 @@ export function useVoice(onFinal: (text: string) => void): Voice {
       setListening(true);
       setInterim("");
     } catch {
+      recRef.current = null;
       setListening(false);
       setInterim("");
     }

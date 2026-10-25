@@ -35,7 +35,7 @@ env["NODE_ENV"] = "development"
 
 vite_bin = os.path.join(FRONTEND_DIR, "node_modules", ".bin", "vite")
 subprocess.Popen(
-    [vite_bin, "--host", "--strictPort"],
+    [vite_bin, "--host", "127.0.0.1", "--strictPort"],
     env=env,
     cwd=FRONTEND_DIR,
 )

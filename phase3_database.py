@@ -11,7 +11,7 @@ import time
 from datetime import datetime
 
 # memory.db lives next to this file, so it works from any launch directory.
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "memory.db")
+DB_PATH = os.environ.get("AMBIENT_DB_PATH") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "memory.db")
 
 # Read-time visit merging: consecutive appearances of the same label at the
 # same spot, separated by a short gap, are shown as ONE visit ("the trash can
@@ -69,6 +69,37 @@ CREATE TABLE IF NOT EXISTS zones (
     nx1 REAL, ny1 REAL, nx2 REAL, ny2 REAL,
     created_at  TEXT NOT NULL
 );
+
+-- Corrections overlay original observations; the detector keeps its raw evidence.
+CREATE TABLE IF NOT EXISTS sighting_corrections (
+    kind TEXT NOT NULL CHECK (kind IN ('detection', 'appearance')),
+    target_id INTEGER NOT NULL,
+    label TEXT,
+    zone TEXT,
+    dismissed INTEGER NOT NULL DEFAULT 0 CHECK (dismissed IN (0, 1)),
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (kind, target_id)
+);
+
+CREATE VIEW IF NOT EXISTS effective_detections AS
+SELECT d.id, COALESCE(c.label, d.label) AS label, d.confidence,
+       d.x1, d.y1, d.x2, d.y2, d.timestamp, d.frame_width, d.frame_height,
+       d.label AS original_label, c.zone AS corrected_zone,
+       c.target_id IS NOT NULL AS corrected
+FROM detections d LEFT JOIN sighting_corrections c
+ON c.kind = 'detection' AND c.target_id = d.id
+WHERE COALESCE(c.dismissed, 0) = 0;
+
+CREATE VIEW IF NOT EXISTS effective_appearances AS
+SELECT a.id, a.track_id, COALESCE(c.label, a.label) AS label,
+       a.first_seen, a.last_seen, a.left_at,
+       a.first_x1, a.first_y1, a.first_x2, a.first_y2,
+       a.last_x1, a.last_y1, a.last_x2, a.last_y2,
+       a.times_seen, a.avg_conf, a.label AS original_label,
+       c.zone AS corrected_zone, c.target_id IS NOT NULL AS corrected
+FROM appearances a LEFT JOIN sighting_corrections c
+ON c.kind = 'appearance' AND c.target_id = a.id
+WHERE COALESCE(c.dismissed, 0) = 0;
 """
 
 
@@ -266,9 +297,11 @@ def _merge_visits(rows):
     if not rows:
         return []
     merged = []
+    latest = {}
     for r in rows:
-        if merged:
-            prev = merged[-1]
+        label = r["label"].lower()
+        if label in latest:
+            prev = latest[label]
             prev_box = (prev["last_x1"], prev["last_y1"],
                         prev["last_x2"], prev["last_y2"])
             next_box = (r["first_x1"], r["first_y1"],
@@ -276,6 +309,8 @@ def _merge_visits(rows):
             if (prev["label"].lower() == r["label"].lower()
                     and prev["left_at"] is not None
                     and r["left_at"] is not None  # both ended: true revisit
+                    and prev["left_at"] <= r["first_seen"]
+                    and prev.get("corrected_zone") == r.get("corrected_zone")
                     and _gap_seconds(prev["left_at"], r["first_seen"]) <= MERGE_WINDOW_S
                     and _box_iou(prev_box, next_box) > MERGE_IOU):
                 total = prev["times_seen"] + r["times_seen"]
@@ -287,7 +322,9 @@ def _merge_visits(rows):
                                       + r["avg_conf"] * r["times_seen"]) / total)
                 prev["times_seen"] = total
                 continue
-        merged.append(dict(r))
+        item = dict(r)
+        merged.append(item)
+        latest[label] = item
     return merged
 
 
@@ -298,22 +335,26 @@ def get_appearances(label=None, active_only=False, limit=100, merged=True):
     visit; merged=False returns the raw rows.
     """
     create_database()
-    q = "SELECT * FROM appearances"
+    cutoff = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() - 300))
+    q = "SELECT * FROM effective_appearances"
     conds, args = [], []
     if label:
         conds.append("label = ? COLLATE NOCASE")
         args.append(label)
     if active_only:
-        conds.append("left_at IS NULL")
+        conds.append("left_at IS NULL AND last_seen >= ?")
+        args.append(cutoff)
     if conds:
         q += " WHERE " + " AND ".join(conds)
 
     # Merging collapses multiple raw rows into one visit, so when merged we
     # fetch extra raw rows and trim AFTER merging — otherwise `limit` would
     # silently drop visits whose raw rows fell outside the window.
-    fetch_limit = limit * 5 if merged else limit
-    q += " ORDER BY last_seen DESC LIMIT ?"
-    args.append(fetch_limit)
+    fetch_limit = limit * 5 if merged and limit is not None else limit
+    q += " ORDER BY last_seen DESC, id DESC"
+    if fetch_limit is not None:
+        q += " LIMIT ?"
+        args.append(fetch_limit)
 
     conn = get_connection()
     try:
@@ -321,6 +362,10 @@ def get_appearances(label=None, active_only=False, limit=100, merged=True):
         rows = [dict(r) for r in conn.execute(q, args)]
     finally:
         conn.close()
+
+    for row in rows:
+        if row["left_at"] is None and row["last_seen"] < cutoff:
+            row["left_at"] = row["last_seen"]
 
     if merged and len(rows) > 1:
         rows.sort(key=lambda r: r["first_seen"])           # chronological
@@ -379,17 +424,21 @@ def log_detection(label, confidence, bbox, frame_shape, timestamp=None):
         conn.close()
 
 
-def get_recent_detections(limit=50):
+def get_recent_detections(limit=50, label=None, since=None):
     """Return the last `limit` detections (most recent first)."""
     create_database()
     conn = get_connection()
     try:
         conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            """SELECT * FROM detections
-               ORDER BY id DESC LIMIT ?""",
-            (limit,),
-        ).fetchall()
+        conditions, args = [], []
+        if label:
+            conditions.append("instr(lower(label), lower(?)) > 0")
+            args.append(label)
+        if since:
+            conditions.append("timestamp >= ?")
+            args.append(since)
+        where = " WHERE " + " AND ".join(conditions) if conditions else ""
+        rows = conn.execute("SELECT * FROM effective_detections" + where + " ORDER BY id DESC LIMIT ?", [*args, limit]).fetchall()
         return [dict(r) for r in rows]
     finally:
         conn.close()
@@ -409,7 +458,7 @@ def search_by_label(label, since: str | None = None):
         conn.row_factory = sqlite3.Row
         if since:
             rows = conn.execute(
-                """SELECT * FROM detections
+                """SELECT * FROM effective_detections
                    WHERE label LIKE ? ESCAPE '\\' COLLATE NOCASE
                      AND timestamp >= ?
                    ORDER BY id DESC""",
@@ -417,7 +466,7 @@ def search_by_label(label, since: str | None = None):
             ).fetchall()
         else:
             rows = conn.execute(
-                """SELECT * FROM detections
+                """SELECT * FROM effective_detections
                    WHERE label LIKE ? ESCAPE '\\' COLLATE NOCASE
                    ORDER BY id DESC""",
                 (f"%{escaped}%",),
@@ -432,7 +481,7 @@ def get_stats():
     create_database()
     conn = get_connection()
     try:
-        total = conn.execute("SELECT COUNT(*) FROM detections").fetchone()[0]
+        total = conn.execute("SELECT COUNT(*) FROM effective_detections").fetchone()[0]
         if total == 0:
             return {
                 "total_detections": 0,
@@ -443,13 +492,13 @@ def get_stats():
                 "last_detection": None,
             }
 
-        unique = conn.execute("SELECT COUNT(DISTINCT label) FROM detections").fetchone()[0]
+        unique = conn.execute("SELECT COUNT(DISTINCT label) FROM effective_detections").fetchone()[0]
         top = conn.execute(
-            """SELECT label, COUNT(*) AS c FROM detections
+            """SELECT label, COUNT(*) AS c FROM effective_detections
                GROUP BY label ORDER BY c DESC, label LIMIT 1"""
         ).fetchone()
         first, last = conn.execute(
-            "SELECT MIN(timestamp), MAX(timestamp) FROM detections"
+            "SELECT MIN(timestamp), MAX(timestamp) FROM effective_detections"
         ).fetchone()
 
         return {

@@ -124,6 +124,7 @@ export function ZoneDrawer({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       onPointerLeave={handlePointerUp}
       className={cn(
         "h-auto w-full cursor-crosshair touch-none border-2 border-black",

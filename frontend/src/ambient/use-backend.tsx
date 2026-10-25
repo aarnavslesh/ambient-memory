@@ -4,11 +4,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 
-import { liveApi, startBackendServices } from "./api";
+import { fetchDetectorStatus, liveApi, startBackendServices } from "./api";
 import { simApi } from "./simulator";
 import type { Backend, Health } from "./types";
 
@@ -39,6 +40,8 @@ interface BackendContextValue extends BackendState {
 const BackendContext = createContext<BackendContextValue | null>(null);
 
 export function BackendProvider({ children }: { children: ReactNode }) {
+  const probeInFlight = useRef(false);
+  const startInFlight = useRef<Promise<void> | null>(null);
   const [state, setState] = useState<BackendState>({
     source: "sim",
     connected: false,
@@ -49,10 +52,15 @@ export function BackendProvider({ children }: { children: ReactNode }) {
   });
 
   const probe = useCallback(async () => {
+    if (probeInFlight.current) return;
+    probeInFlight.current = true;
     setState((s) => ({ ...s, probing: true }));
     try {
-      const health = await liveApi.health();
-      setState({ source: "live", connected: true, probing: false, health, failures: 0, detectorStatus: null });
+      const [health, detectorStatus] = await Promise.all([
+        liveApi.health(),
+        fetchDetectorStatus().catch(() => ({ is_active: false, fps: 0, objects: 0, labels: [] })),
+      ]);
+      setState((s) => ({ ...s, source: "live", connected: true, probing: false, health, failures: 0, detectorStatus }));
     } catch {
       setState((s) => {
         const failures = s.failures + 1;
@@ -66,54 +74,30 @@ export function BackendProvider({ children }: { children: ReactNode }) {
           detectorStatus: null,
         };
       });
-    }
+    } finally { probeInFlight.current = false; }
   }, []);
-
-  // Poll detector heartbeat every 8s while the tab is visible.
-  useEffect(() => {
-    if (state.source !== "live") return;
-    const id = window.setInterval(async () => {
-      try {
-        const resp = await fetch("/detector-status", { credentials: "same-origin" });
-        const data = await resp.json();
-        setState((s) => ({ ...s, detectorStatus: data }));
-      } catch {
-        // ignore fetch errors — the status file may be stale
-      }
-    }, 8000);
-    return () => window.clearInterval(id);
-  }, [state.source]);
 
   // Dev convenience: ask the Vite dev server to launch the Python stack,
   // then let the normal probe loop pick up the health endpoint.
-  const startBackend = useCallback(async () => {
-    try {
-      await startBackendServices();
-    } catch (err) {
-      console.error("start backend services failed", err);
-    }
-    await probe();
+  const startBackend = useCallback(() => {
+    if (startInFlight.current) return startInFlight.current;
+    startInFlight.current = (async () => {
+      const result = await startBackendServices();
+      await probe();
+      if (result.failed.length) throw new Error(`${result.failed.join(", ")}. ${result.note ?? ""}`);
+    })().finally(() => { startInFlight.current = null; });
+    return startInFlight.current;
   }, [probe]);
 
   useEffect(() => {
     void probe();
   }, [probe]);
 
-  // While disconnected, keep trying in the background so starting the
-  // detector later "just works".
+  // Detect both service recovery and failure without overlapping slow probes.
   useEffect(() => {
-    if (state.connected) return;
-    const id = window.setInterval(async () => {
-      try {
-        const resp = await fetch("/detector-status", { credentials: "same-origin" });
-        const data = await resp.json();
-        setState((s) => ({ ...s, detectorStatus: data }));
-      } catch {
-        // ignore fetch errors
-      }
-    }, 8000);
+    const id = window.setInterval(() => { if (!document.hidden) void probe(); }, 8000);
     return () => window.clearInterval(id);
-  }, [state.connected, probe]);
+  }, [probe]);
 
   const backend = useMemo<Backend>(
     () => (state.source === "live" ? liveApi : simApi),
