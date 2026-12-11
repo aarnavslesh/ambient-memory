@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route } from "react-router";
+import { useEffect } from "react";
 import { BackendProvider } from "@/ambient/use-backend";
 import { Toaster } from "@/components/ui/sonner";
 import { AppShell } from "@/components/AppShell";
@@ -15,6 +16,17 @@ import { Hotzones } from "@/pages/Hotzones";
 import { Corrections } from "@/pages/Corrections";
 
 export function App() {
+  useEffect(() => {
+    const updateRoute = () => {
+      const pathname = window.location.pathname;
+      const routeName = pathname === "/" || pathname.startsWith("/find") ? "find" : pathname.split("/")[1] || "find";
+      document.documentElement.dataset.route = routeName;
+    };
+    updateRoute();
+    const handlePop = () => updateRoute();
+    window.addEventListener("popstate", handlePop);
+    return () => window.removeEventListener("popstate", handlePop);
+  }, []);
   return (
     <BrowserRouter>
       <BackendProvider>

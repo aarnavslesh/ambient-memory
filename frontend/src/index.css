@@ -61,6 +61,12 @@ body {
   background-repeat: no-repeat;
 }
 
+/* Dim background on non-Find pages */
+[data-route]:not([data-route="find"]) .app-bg {
+  filter: blur(14px) brightness(0.5);
+  transition: filter 600ms;
+}
+
 /* Neutralize base */
 * {
   border-color: var(--color-border);
