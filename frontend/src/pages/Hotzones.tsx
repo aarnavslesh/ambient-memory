@@ -24,6 +24,7 @@ import type { Hotzone, RoomHotzone } from "@/ambient/types";
 import {
   readCurrentRoom,
   writeCurrentRoom,
+  imageUrl,
 } from "@/ambient/api";
 
 const PRONOUNS: Record<string, string> = {
@@ -325,175 +326,122 @@ function PredictionCard({
   );
 }
 
-function ScanLine() {
-  return (
-    <span
-      className="absolute inset-x-0 top-0 h-[2px] origin-left animate-[shimmer_2.4s_linear_infinite] bg-gradient-to-r from-transparent via-acid/60 to-transparent"
-    />
-  );
-}
-
-function HeatmapCell({
-  hotzones,
-  label,
-  zoneKey,
-  isActive,
-}: {
-  hotzones: Hotzone[];
-  label: string;
-  zoneKey: string;
-  isActive: boolean;
-}) {
-  const matching = hotzones.filter(
-    (h) => h.label.toLowerCase() === label.toLowerCase() && h.zone === zoneKey,
-  );
-  const weight = matching[0]?.weighted_sightings ?? 0;
-  const max = Math.max(
-    ...hotzones
-      .filter((h) => h.label.toLowerCase() === label.toLowerCase())
-      .map((h) => h.weighted_sightings),
-    1,
-  );
-  const intensity = Math.min(1, weight / (max || 1));
-  const opacity = 0.15 + intensity * 0.85;
-
-  return (
-    <rect
-      x={
-        zoneKey === "top-left" ||
-        zoneKey === "middle-left" ||
-        zoneKey === "bottom-left"
-          ? 0
-          : zoneKey === "top-center" ||
-            zoneKey === "middle-center" ||
-            zoneKey === "bottom-center"
-          ? 33.33
-          : 66.66
-      }
-      y={
-        zoneKey === "top-left" ||
-        zoneKey === "top-center" ||
-        zoneKey === "top-right"
-          ? 0
-          : zoneKey === "middle-left" ||
-            zoneKey === "middle-center" ||
-            zoneKey === "middle-right"
-          ? 33.33
-          : 66.66
-      }
-      width="33.33"
-      height="33.33"
-      fill={isActive ? "hsl(42, 85%, 52%)" : "hsl(42, 85%, 52%)"}
-      fillOpacity={opacity}
-      stroke="currentColor"
-      strokeWidth={isActive ? 1.5 : 0.5}
-      strokeOpacity={0.35}
-      className="transition-all duration-300"
-    />
-  );
-}
-
-function ObjectHeatmap({
+function PhotoHeatmap({
   label,
   hotzones,
   activeLabels,
+  photo,
 }: {
   label: string;
   hotzones: Hotzone[];
   activeLabels: Set<string>;
+  photo?: string;
 }) {
-  const zones = useMemo(
-    () => [
-      "top-left",
-      "top-center",
-      "top-right",
-      "middle-left",
-      "middle-center",
-      "middle-right",
-      "bottom-left",
-      "bottom-center",
-      "bottom-right",
-    ],
-    [],
-  );
-
+  const isActive = activeLabels.has(label.toLowerCase());
+  // Grid heat: sum weighted sightings by each zone's centre cell (3x3).
+  const gridHeat = new Map<string, number>();
+  for (const h of hotzones) {
+    const cx = h.zone_x + h.zone_w / 2;
+    const cy = h.zone_y + h.zone_h / 2;
+    const col = Math.min(2, Math.max(0, Math.floor(cx * 3)));
+    const row = Math.min(2, Math.max(0, Math.floor(cy * 3)));
+    const key = row + "-" + col;
+    gridHeat.set(key, (gridHeat.get(key) ?? 0) + h.weighted_sightings);
+  }
+  const gridMax = Math.max(...gridHeat.values(), 1);
   return (
-    <div className="flex items-center gap-4">
-      <div className="relative shrink-0">
-        <svg
-          viewBox="0 0 100 100"
-          className="size-[140px]"
-          role="img"
-          aria-label={`Heatmap of where ${label} usually appears`}
-        >
-          <rect x="0" y="0" width="100" height="100" fill="transparent" />
-          <line
-            x1="33.33"
-            y1="0"
-            x2="33.33"
-            y2="100"
-            stroke="currentColor"
-            strokeOpacity="0.08"
-            strokeWidth="0.5"
-          />
-          <line
-            x1="66.66"
-            y1="0"
-            x2="66.66"
-            y2="100"
-            stroke="currentColor"
-            strokeOpacity="0.08"
-            strokeWidth="0.5"
-          />
-          <line
-            x1="0"
-            y1="33.33"
-            x2="100"
-            y2="33.33"
-            stroke="currentColor"
-            strokeOpacity="0.08"
-            strokeWidth="0.5"
-          />
-          <line
-            x1="0"
-            y1="66.66"
-            x2="100"
-            y2="66.66"
-            stroke="currentColor"
-            strokeOpacity="0.08"
-            strokeWidth="0.5"
-          />
-          {zones.map((zone) => (
-            <HeatmapCell
-              key={zone}
-              hotzones={hotzones}
-              label={label}
-              zoneKey={zone}
-              isActive={activeLabels.has(label.toLowerCase())}
+    <div className="flex flex-col items-center gap-4">
+      <div className="relative shrink-0 w-full max-w-[640px]">
+        {photo ? (
+          <>
+            <img
+              src={photo}
+              alt={`Latest photo with ${label}`}
+              loading="lazy"
+              className="aspect-video w-full rounded-md border-soft"
             />
-          ))}
-          {/* scan line accent */}
-          <rect
-            x="0"
-            y="0"
-            width="100"
-            height="100"
-            fill="none"
-            className="pointer-events-none"
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              className="absolute inset-0 h-full w-full"
+              role="img"
+              aria-label={"Zone heat over latest " + label + " photo"}
+            >
+              {/* 3x3 grid lines */}
+              {[33.33, 66.66].map((v) => (
+                <line key={"v" + v} x1={v} y1="0" x2={v} y2="100" stroke="hsl(42, 50%, 65%)" strokeWidth="0.7" strokeOpacity="0.7" />
+              ))}
+              {[33.33, 66.66].map((v) => (
+                <line key={"h" + v} x1="0" y1={v} x2="100" y2={v} stroke="hsl(42, 50%, 65%)" strokeWidth="0.7" strokeOpacity="0.7" />
+              ))}
+              {/* Heat fill per grid cell */}
+              {[0, 1, 2].flatMap((row) =>
+                [0, 1, 2].map((col) => {
+                  const heat = gridHeat.get(row + "-" + col) ?? 0;
+                  const intensity = Math.min(1, heat / gridMax);
+                  if (intensity <= 0) return null;
+                  return (
+                    <rect
+                      key={"cell" + row + "-" + col}
+                      x={col * 33.33}
+                      y={row * 33.33}
+                      width={33.33}
+                      height={33.33}
+                      fill="hsl(16, 90%, 55%)"
+                      fillOpacity={intensity * 0.55}
+                      className="transition-all duration-300"
+                    >
+                      <title>{"Grid " + row + "," + col + ": hot"}</title>
+                    </rect>
+                  );
+                }),
+              )}
+              {/* Named zone rectangles */}
+              {hotzones.map((h) => (
+                <rect
+                  key={h.zone}
+                  x={h.zone_x * 100}
+                  y={h.zone_y * 100}
+                  width={h.zone_w * 100}
+                  height={h.zone_h * 100}
+                  fill="none"
+                  stroke="hsl(42, 95%, 65%)"
+                  strokeWidth="1.2"
+                  strokeOpacity="0.95"
+                  vectorEffect="non-scaling-stroke"
+                >
+                  <title>{h.zone + ": " + h.sightings + " sightings"}</title>
+                </rect>
+              ))}
+            </svg>
+            {isActive && (
+              <span className="absolute right-2 top-2 flex size-2">
+                <span className="absolute inline-flex h-full w-full animate-pulse rounded-full bg-acid opacity-60" />
+                <span className="relative inline-flex size-2 rounded-full bg-acid" />
+              </span>
+            )}
+          </>
+        ) : (
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            className="aspect-video w-full rounded-md border-soft bg-coal"
+            role="img"
+            aria-label={"No photo yet for " + label}
           >
-            <ScanLine />
-          </rect>
-        </svg>
+            <rect x="0" y="0" width="100" height="100" fill="transparent" />
+            <text x="50" y="50" textAnchor="middle" dominantBaseline="middle" fontSize="20" fill="hsl(42, 50%, 65%)">No photo</text>
+          </svg>
+        )}
       </div>
       <div className="min-w-0 flex-1 space-y-1.5 text-[11px] text-ash">
         <p className="font-semibold text-[color:var(--text)]">
           Where {label.toLowerCase()} usually sits
         </p>
         <p className="text-ash/80">
-          Brighter = more detections in that zone.{" "}
-          Dashed lines mark the 3×3 auto grid; named zones override them when they
-          overlap.
+          Red heat shows the 3x3 grid cells by sightings. Yellow outlines are the named zones. Bright means more sightings. Hover a zone for its count.
         </p>
+        {photo && <p className="text-ash/70">Photo: latest detection snapshot</p>}
         <HeatmapLegend />
       </div>
     </div>
@@ -512,6 +460,7 @@ export function Hotzones() {
   const { data: hotzones, loading, error } = usePoll(() => backend.hotzones(undefined, true), 15_000, String(revision));
   const { data: activeObjects } = usePoll(() => backend.activeNow(), 15_000, String(revision));
   const { data: roomsResponse } = usePoll(() => backend.rooms(), 60_000, String(revision));
+  const { data: latestImages } = usePoll(() => backend.latestImages(), 20_000, String(revision));
 
   const errorMsg = error?.message ?? "Unknown error";
 
@@ -735,10 +684,11 @@ export function Hotzones() {
                       </span>
                     </div>
 
-                    <ObjectHeatmap
+                    <PhotoHeatmap
                       label={label}
                       hotzones={labelHotzones}
                       activeLabels={activeLabels}
+                      photo={imageUrl(latestImages?.[label])}
                     />
 
                     <div className="space-y-1.5">
