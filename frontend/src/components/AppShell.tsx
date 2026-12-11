@@ -85,20 +85,31 @@ export function AppShell() {
               {formatClock(new Date(now))}
             </span>
 
-            {/* Start camera pill: show on every page EXCEPT Find */}
-            {!isFindPage(location.pathname) && (
-              <button
-                type="button"
-                className={cn(
-                  "flex items-center gap-1.5 rounded-full border-soft bg-coal px-3 py-1.5 text-[10px] font-semibold text-[color:var(--text)] hover:bg-secondary transition-all",
-                  "frosted"
-                )}
-                title="Start camera"
-                onClick={() => void window.dispatchEvent(new Event("start-camera"))}
-              >
-                <Power className="size-3 shrink-0" /> Start camera
-              </button>
-            )}
+            {/* Start camera pill: show on every page EXCEPT Find.
+                On Live only, use the amber-ring copy (start-camera-live). */}
+            {!isFindPage(location.pathname) &&
+              (location.pathname === "/live" ? (
+                <button
+                  type="button"
+                  className="start-camera-live"
+                  title="Start camera"
+                  onClick={() => void window.dispatchEvent(new Event("start-camera"))}
+                >
+                  <Power className="size-3 shrink-0" /> Start camera
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-full border-soft bg-coal px-3 py-1.5 text-[10px] font-semibold text-[color:var(--text)] hover:bg-secondary transition-all",
+                    "frosted"
+                  )}
+                  title="Start camera"
+                  onClick={() => void window.dispatchEvent(new Event("start-camera"))}
+                >
+                  <Power className="size-3 shrink-0" /> Start camera
+                </button>
+              ))}
           </div>
         </header>
 
