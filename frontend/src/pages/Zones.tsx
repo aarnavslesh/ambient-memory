@@ -9,7 +9,7 @@ import {
   StatusPill,
 } from "@/components/ambient";
 import { Button } from "@/components/ui/button";
-import { MapPin, Plus, Trash2, Clock } from "lucide-react";
+import { MapPin, Plus, Trash2, Clock, Upload } from "lucide-react";
 import type { Zone, Hotzone } from "@/ambient/types";
 import { imageUrl } from "@/ambient/api";
 import { relTime } from "@/lib/format";
@@ -28,6 +28,13 @@ export function Zones() {
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+
+  // Upload state for room photos
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const [uploadSuccess, setUploadSuccess] = useState(false);
+  const [uploadPhoto, setUploadPhoto] = useState<File | null>(null);
+  const [uploadingName, setUploadingName] = useState("");
 
   // Build per-zone summary data
   const zoneSummaries = useMemo(() => {
@@ -139,6 +146,34 @@ export function Zones() {
 
   const now = useMemo(() => new Date(), [revision]);
 
+  // Upload zone photo handler
+  const handleUploadPhoto = async () => {
+    if (!uploadPhoto) return;
+    setUploading(true);
+    setUploadError("");
+    try {
+      const formData = new FormData();
+      formData.append("file", uploadPhoto);
+      const res = await fetch("/zones/upload-photo", {
+        method: "POST",
+        body: formData,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setUploadError(err.detail || err.message || "Upload failed");
+      } else {
+        const data = await res.json();
+        setUploadSuccess(true);
+        const nameStem = data.original_name.replace(/\.[^/.]+$/, "");
+        setUploadingName(nameStem ? nameStem : "new place");
+        setUploadPhoto(null);
+      }
+    } catch (e) {
+      setUploadError(e instanceof Error ? e.message : "Upload failed");
+    }
+    setUploading(false);
+  };
+
   return (
     <div className="space-y-6">
       {saveError && <p role="alert" className="text-sm text-signal">{saveError}</p>}
@@ -146,6 +181,22 @@ export function Zones() {
         <div className="flex items-center gap-3">
           <StatusPill />
           <h2 className="text-lg font-bold tracking-tight">Places</h2>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setUploadPhoto(openFileDialog.click())}
+            disabled={uploading}
+            className="rounded-lg"
+          >
+            <Upload className="size-3.5 shrink-0" />
+            Upload photo
+          </Button>
+          {uploading && (
+            <span className="text-[10px] text-ash/80">Uploading…</span>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -198,7 +249,10 @@ export function Zones() {
                   ? summary.mostSeen
                   : hot.slice(0, 3).map((h) => ({ label: h.label, count: h.sightings }));
 
-              const newestPhoto = summary?.newestPhoto ? imageUrl(summary.newestPhoto) : null;
+              // Use uploaded zone photo if available, otherwise fall back to newest detection image
+              const zonePhotoPath = zone.photo_path ?? summary?.newestPhoto;
+              const zonePhoto = zonePhotoPath ? imageUrl(zonePhotoPath) : null;
+
               const newestTime = summary?.newestTime ? relTime(summary.newestTime, now) : null;
               const newestLabel = summary?.newestLabel;
 
@@ -234,16 +288,16 @@ export function Zones() {
                     </Button>
                   </div>
 
-                  <ZonePreview zone={zone} className="h-[110px]" />
-
-                  {newestPhoto ? (
+                  {zonePhoto ? (
                     <img
-                      src={newestPhoto}
-                      alt={`Latest photo from ${zone.name}`}
-                      className="h-[80px] w-full object-cover rounded-md border-soft"
+                      src={zonePhoto}
+                      alt={`Room photo for ${zone.name}`}
+                      className="h-[200px] w-full object-cover rounded-md border-soft"
                       loading="lazy"
                     />
-                  ) : null}
+                  ) : (
+                    <ZonePreview zone={zone} className="h-[110px]" />
+                  )}
 
                   {mostSeenItems.length > 0 ? (
                     <div className="space-y-1">
@@ -363,3 +417,17 @@ export function Zones() {
     </div>
   );
 }
+
+// Hidden file input for uploads
+const openFileDialog = (() => {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.style.display = "none";
+  document.body.appendChild(input);
+  return () => input.click();
+})();
+
+// Expose for JSX
+(window as any).openFileDialog = openFileDialog;
+(window as any).Zones = Zones;
