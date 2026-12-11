@@ -25,13 +25,12 @@ const DUSK_ART: ArtRecipe = {
 /** The things that go missing most, with the app's object class names. */
 const COMMON_ITEMS = [
   { label: "Phone", className: "phone" },
-  { label: "Earbuds", className: "earbuds" },
-  { label: "Headphones", className: "headphones" },
-  { label: "Laptop", className: "laptop" },
-  { label: "Keys", className: "keys" },
-  { label: "Wallet", className: "wallet" },
+  { label: "Bag", className: "bag" },
+  { label: "Suitcase", className: "suitcase" },
+  { label: "Clothes", className: "clothes" },
+  { label: "Bottles", className: "bottle" },
   { label: "Glasses", className: "glasses" },
-  { label: "Charger", className: "charger" },
+  { label: "Laptop", className: "laptop" },
 ] as const;
 
 /** 280px, or viewport minus 48 on very small screens. */

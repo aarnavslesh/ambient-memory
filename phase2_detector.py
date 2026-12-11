@@ -43,7 +43,7 @@ STABILITY_MIN = 0.6                # min share of the dominant label for a track
 TRACK_IOU = 0.3                    # IoU threshold to match a detection to a track
 MAX_TRACK_AGE = 5                  # scans before an unmatched track expires
 
-MIN_BOX_AREA_FRAC = 0.0005         # reject boxes smaller than 0.05% of the frame
+MIN_BOX_AREA_FRAC = 0.0002         # reject boxes smaller than 0.02% of the frame
 MAX_BOX_AREA_FRAC = 0.95           # reject boxes covering nearly the whole frame
 STATIONARY_LABELS = {"cupboard", "cabinet", "kitchen cabinet", "shelf", "wardrobe",
                      "closet", "drawer", "table", "desk", "sofa", "lamp", "chair",
