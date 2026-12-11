@@ -7,9 +7,7 @@ import type { Hotzone } from "@/ambient/types";
 import { BoxFrame } from "@/components/find/BoxFrame";
 import { Panel, StatusPill } from "@/components/ambient";
 import { useNow, usePoll } from "@/hooks/use-poll";
-import { labelColor } from "@/components/ambient/neo";
 import { relTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
 interface ObjectCard {
   label: string;
@@ -63,7 +61,7 @@ export function Objects() {
           <h2 className="text-lg font-bold tracking-tight">My objects</h2>
           <StatusPill />
         </div>
-        <label className="flex items-center gap-2 border-2 border-black bg-coal px-3 py-2 rounded-md">
+        <label className="flex items-center gap-2 border-soft bg-coal px-3 py-2 rounded-md">
           <Search className="size-3.5 shrink-0 text-ash" />
           <input
             type="text"
@@ -77,7 +75,7 @@ export function Objects() {
 
       {loading ? (
         <div className="flex items-center justify-center py-16">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-signal/40 border-t-signal" />
+          <div className="h-8 w-8 animate-spin rounded-full border-soft/40 border-t-signal" />
         </div>
       ) : error ? (
         <Panel title="My objects" icon={<Boxes />}>
@@ -96,10 +94,10 @@ export function Objects() {
               key={card.label}
               type="button"
               onClick={() => navigate(`/find/${encodeURIComponent(card.label)}`)}
-              className="flex flex-col gap-3 border-2 border-black bg-coal p-4 text-left shadow-[2px_2px_0_0_rgba(0,0,0,0.55)] transition-all hover:-translate-y-0.5 hover:shadow-[4px_4px_0_0_rgba(0,0,0,0.55)] rounded-lg"
+              className="flex flex-col gap-3 border-soft bg-coal p-4 text-left transition-rounded hover:-translate-y-0.5 rounded-lg"
             >
               <div className="flex items-start justify-between gap-2">
-                <span className={cn("truncate border-2 border-black px-2 py-0.5 text-xs font-bold uppercase tracking-wide rounded-md", labelColor(card.label))}>
+                <span className="truncate border-soft px-2 py-0.5 text-[10px] font-semibold text-[color:var(--text)] rounded-md tracking-normal">
                   {card.label}
                 </span>
                 <span className="tnum shrink-0 text-[11px] text-ash">{card.visits}×</span>

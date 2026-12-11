@@ -41,7 +41,7 @@ function SearchView({ text, history }: { text: string; history: boolean }) {
       e.preventDefault();
       if (draft.trim()) navigate(`/find/${encodeURIComponent(draft.trim())}`);
     }}>
-      <label className="flex min-w-0 flex-1 items-center gap-2 rounded-md border-2 border-black bg-coal px-3">
+      <label className="flex min-w-0 flex-1 items-center gap-2 rounded-md border-soft bg-coal px-3">
         <Search className="size-4 shrink-0 text-ash" />
         <input aria-label="Search memory" maxLength={200} value={draft} onChange={(e) => setDraft(e.target.value)}
           className="w-full bg-transparent py-3 outline-none" placeholder="mobile, keys yesterday, what was on my desk?" />

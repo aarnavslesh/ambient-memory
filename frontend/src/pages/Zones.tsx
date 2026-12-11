@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useBackend } from "@/ambient/use-backend";
 import { usePoll } from "@/hooks/use-poll";
-import { cn } from "@/lib/utils";
 import {
   Panel,
   NeoEmpty,
@@ -123,14 +122,14 @@ export function Zones() {
             {(zones ?? []).map((zone) => (
               <div
                 key={zone.name}
-                className="flex flex-col gap-3 border-2 border-black bg-coal p-4"
+                className="flex flex-col gap-3 border-soft bg-coal p-4"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold uppercase tracking-wide text-bone">
+                    <p className="truncate text-sm text-[color:var(--text)]">
                       {zone.name}
                     </p>
-                    <p className="tnum text-[11px] text-ash">
+                    <p className="tnum text-[11px] text-[color:var(--text)]">
                       {zone.w}×{zone.h}
                     </p>
                   </div>
@@ -139,7 +138,7 @@ export function Zones() {
                     variant="ghost"
                     size="icon-sm"
                     onClick={() => confirmDelete(zone.name)}
-                    className="rounded-lg text-ash hover:text-destructive"
+                    className="rounded-lg text-[color:var(--text)] hover:text-[color:var(--destructive)]"
                     title={`Delete “${zone.name}”`}
                   >
                     <Trash2 className="size-3.5" />
@@ -183,10 +182,10 @@ export function Zones() {
             <ZoneDrawer
               value={draft}
               onChange={setDraft}
-              className="h-[200px] cursor-crosshair touch-none border-2 border-black"
+              className="h-[200px] cursor-crosshair touch-none border-soft"
             />
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wide text-ash">
+              <label className="text-xs text-[color:var(--text)]">
                 Zone name
               </label>
               <input
@@ -195,9 +194,7 @@ export function Zones() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. my desk"
-                className={cn(
-                  "w-full border-2 border-black bg-coal px-3 py-2 text-sm text-bone placeholder:text-ash/70 outline-none focus:border-acid focus:text-bone",
-                )}
+                className="w-full border-soft bg-coal px-3 py-2 text-sm text-[color:var(--text)] placeholder:text-[color:var(--text-muted)] outline-none focus:border-[var(--ring)] focus:text-[var(--text)]"
                 onKeyDown={(e) => {
                   if (e.key === "Enter") commit();
                   if (e.key === "Escape") cancelCreate();

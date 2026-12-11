@@ -8,9 +8,9 @@ import type { Appearance } from "@/ambient/types";
 import { NeoEmpty, Panel } from "@/components/ambient";
 import { StatusPill } from "@/components/ambient/StatusPill";
 import { useNow, usePoll } from "@/hooks/use-poll";
-import { labelColor } from "@/components/ambient/neo";
+
 import { formatDateTime, formatTime, relTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
+
 
 function dayKey(ts: string): string {
   const date = new Date(ts.replace(" ", "T") + "Z");
@@ -35,9 +35,9 @@ function TimelineRow({ a, now }: { a: Appearance; now: Date }) {
   const moved = a.zone_first !== a.zone_last;
   return (
     <li className="relative">
-      <span className="absolute -left-[calc(1rem+5px)] top-6 size-2.5 rounded-full border-2 border-black bg-signal" />
+      <span className="absolute -left-[calc(1rem+5px)] top-6 size-2.5 rounded-full border-soft bg-signal" />
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-5">
-        <span className={cn("border-2 border-black px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide rounded-md", labelColor(a.label))}>
+        <span className="border-soft px-2 py-0.5 text-[11px] text-[color:var(--text)] rounded-md tracking-normal">
           {a.label}
         </span>
         {moved ? (
@@ -48,7 +48,7 @@ function TimelineRow({ a, now }: { a: Appearance; now: Date }) {
           <span className="text-sm text-bone">{a.zone_first}</span>
         )}
         {a.left_at == null && (
-          <span className="border-2 border-black bg-acid px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#161009] rounded-md">
+          <span className="border-soft px-2 py-0.5 text-[10px] text-[color:var(--text-accent)] rounded-md">
             there now
           </span>
         )}
@@ -102,7 +102,7 @@ function VisitHistory({ term }: { term: string }) {
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className={cn("border-2 border-black px-3 py-1 text-sm font-bold uppercase tracking-wide rounded-md", labelColor(term))}>
+          <span className="border-soft px-3 py-1 text-sm text-[color:var(--text)] rounded-md tracking-normal">
             {term}
           </span>
           <StatusPill />
@@ -114,7 +114,7 @@ function VisitHistory({ term }: { term: string }) {
 
       {loading ? (
         <div className="flex items-center justify-center py-16">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-signal/40 border-t-signal" />
+          <div className="h-8 w-8 animate-spin rounded-full border-soft/40 border-t-signal" />
         </div>
       ) : error ? (
         <Panel title="History" icon={<History />}>

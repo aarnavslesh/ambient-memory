@@ -61,14 +61,14 @@ function HotzoneRowMark({
   return (
     <div
       className={cn(
-        "flex items-start gap-3 rounded-md border-2 border-black/50 bg-coal/70 px-4 py-3",
+        "flex items-start gap-3 rounded-md border-soft/50 bg-coal/70 px-4 py-3",
         top && "border-acid/40 bg-coal",
         isActive && "ring-1 ring-acid/60",
       )}
     >
       <span
         className={cn(
-          "shrink-0 tnum text-[11px] font-semibold uppercase tracking-wide",
+          "shrink-0 tnum text-[11px] font-semibold text-[color:var(--text)] tracking-normal",
           top ? "text-acid" : "text-ash",
         )}
       >
@@ -119,11 +119,11 @@ function HotzoneRowMark({
 function HeatmapLegend() {
   return (
     <div className="flex flex-wrap items-center gap-3 border-t-2 border-black/50 pt-3 text-[11px] text-ash">
-      <span className="flex items-center gap-1.5 font-semibold uppercase tracking-wide">
+      <span className="flex items-center gap-1.5 font-semibold text-[color:var(--text)]">
         <Sparkles className="size-3.5" />
         Heatmap
       </span>
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         <span className="tnum text-ash/60">fewer</span>
         <div className="flex gap-0.5">
           {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
@@ -169,7 +169,7 @@ function PredictionCard({
   };
 
   return (
-    <div className="rounded-md border-2 border-black bg-coal p-4">
+    <div className="rounded-md border-soft bg-coal p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -199,9 +199,9 @@ function PredictionCard({
               className={cn(
                 "shrink-0 rounded-full border-2 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
                 prediction.confidence_class === "high"
-                  ? "border-acid bg-acid/10 text-acid"
+                  ? "border-soft bg-acid/10 text-[color:var(--text-accent)]"
                   : prediction.confidence_class === "medium"
-                  ? "border-signal bg-[#ffb454]/10 text-[#ffb454]"
+                  ? "border-soft bg-primary/10 text-[color:var(--primary)]"
                   : "border-ash bg-ash/10 text-ash",
               )}
             >
@@ -268,7 +268,7 @@ function PredictionCard({
           <div className="flex items-start gap-2 text-[11px] text-ash">
             <HelpCircle className="size-3.5 shrink-0 mt-0.5 text-ash/70" />
             <div>
-              <p className="text-ash/80 font-semibold uppercase tracking-wide">
+              <p className="text-ash/80 font-semibold text-[color:var(--text)]">
                 How this guess is made
               </p>
               <p className="mt-1 leading-relaxed text-ash/80">
@@ -289,7 +289,7 @@ function PredictionCard({
           </div>
 
           <div className="space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-ash">
+            <p className="text-[11px] font-semibold text-[color:var(--text)]">
               Current room
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -300,7 +300,7 @@ function PredictionCard({
                 className={cn(
                   "rounded-md border-2 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide transition-all",
                   prediction.current_room
-                    ? "border-acid bg-acid/10 text-acid shadow-[2px_2px_0_0_rgba(0,0,0,0.55)]"
+                    ? "border-soft bg-acid/10 text-[color:var(--text-accent)]"
                     : "border-black/50 bg-coal text-ash hover:border-black hover:text-bone",
                 )}
               >
@@ -309,7 +309,7 @@ function PredictionCard({
               <button
                 type="button"
                 onClick={() => onRoomChange(null)}
-                className="rounded-md border-2 border-black/50 bg-coal px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-ash hover:border-black hover:text-bone transition-all"
+                className="rounded-md border-soft/50 bg-coal px-3 py-1.5 text-[11px] font-bold text-[color:var(--text)] tracking-normal hover:border-gray-500 hover:text-[color:var(--text)] transition-all"
               >
                 unset
               </button>
@@ -486,7 +486,7 @@ function ObjectHeatmap({
         </svg>
       </div>
       <div className="min-w-0 flex-1 space-y-1.5 text-[11px] text-ash">
-        <p className="font-semibold uppercase tracking-wide text-bone">
+        <p className="font-semibold text-[color:var(--text)]">
           Where {label.toLowerCase()} usually sits
         </p>
         <p className="text-ash/80">
@@ -640,7 +640,7 @@ export function Hotzones() {
 
       {/* Filter */}
       <div className="flex items-center gap-2">
-        <div className="flex flex-1 items-center gap-2 border-2 border-black bg-coal px-3 py-2">
+        <div className="flex flex-1 items-center gap-2 border-soft bg-coal px-3 py-2">
           <Search className="shrink-0 text-ash" size={16} />
           <input
             type="search"
@@ -656,11 +656,11 @@ export function Hotzones() {
 
       {loading ? (
         <div className="flex items-center justify-center py-16">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-signal/40 border-t-signal" />
+          <div className="h-8 w-8 animate-spin rounded-full border-soft/40 border-t-signal" />
         </div>
       ) : error ? (
         <Panel title="Where is it?" icon={<MapPin />}>
-          <div className="flex items-center gap-3 rounded-lg border-2 border-black bg-coal p-4 text-sm text-ash">
+          <div className="flex items-center gap-3 rounded-lg border-soft bg-coal p-4 text-sm text-[color:var(--text)]">
             <span className="font-semibold text-bone">Could not load hotzones.</span>
             <span className="text-ash/80">{errorMsg}</span>
           </div>
@@ -680,7 +680,7 @@ export function Hotzones() {
                 {(activeObjects ?? []).map((a) => (
                   <span
                     key={a.label}
-                    className="inline-flex items-center gap-1.5 rounded-md border-2 border-acid/60 bg-acid/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-acid shadow-[2px_2px_0_0_rgba(0,0,0,0.55)]"
+                    className="inline-flex items-center gap-1.5 rounded-md border-soft/60 bg-acid/10 px-3 py-1.5 text-[11px] font-bold text-[color:var(--text-accent)] tracking-normal"
                   >
                     {a.label}
                     <span className="text-ash/70 font-normal">({a.zone})</span>

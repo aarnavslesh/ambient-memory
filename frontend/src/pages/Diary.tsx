@@ -27,7 +27,7 @@ export function Diary() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex flex-1 items-center gap-2 border-2 border-black bg-coal px-3 py-2">
+        <div className="flex flex-1 items-center gap-2 border-soft bg-coal px-3 py-2">
           <Search className="shrink-0 text-ash" size={16} />
           <input
             type="search"
@@ -44,8 +44,8 @@ export function Diary() {
           onClick={() => setActiveOnly((v) => !v)}
           aria-pressed={activeOnly}
           className={cn(
-            "flex items-center gap-2 border-2 border-black bg-coal px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-bone hover:bg-secondary transition-all",
-            activeOnly && "bg-acid text-[#161009]",
+            "flex items-center gap-2 border-soft bg-coal px-3 py-1.5 text-[11px] text-[color:var(--text)] hover:bg-secondary transition-all",
+            activeOnly && "text-[color:var(--text-accent)]",
           )}
         >
           <Minus className="size-3.5" />
@@ -55,11 +55,11 @@ export function Diary() {
 
       {loading ? (
         <div className="flex items-center justify-center py-16">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-acid/40 border-t-acid" />
+          <div className="h-8 w-8 animate-spin rounded-full border-soft/40 border-t-acid" />
         </div>
       ) : error ? (
         <Panel title="Movement diary" icon={<ScrollText />}>
-          <div className="flex items-center gap-3 rounded-lg border-2 border-black bg-coal p-4 text-sm text-ash">
+          <div className="flex items-center gap-3 rounded-lg border-soft bg-coal p-4 text-sm text-[color:var(--text)]">
             <span className="font-semibold text-bone">Could not load diary.</span>
             <span className="text-ash/80">{error.message}</span>
           </div>
@@ -77,10 +77,10 @@ export function Diary() {
       ) : (
         <Panel title="Movement diary" icon={<ScrollText />}>
           <div className="max-h-[600px] overflow-y-auto neo-panel space-y-3">
-            {appearances.map((a) => (
+            {appearances.map((a, i) => (
               <div
-                key={`${a.label}-${a.first_seen}-${a.last_seen}`}
-                className="flex items-start gap-4 border-2 border-black/50 rounded-md bg-coal/60 px-4 py-3 last:border-b-0"
+                key={`${a.label}-${a.first_seen}-${a.last_seen}-${i}`}
+                className="flex items-start gap-4 border-soft/50 rounded-md bg-coal/60 px-4 py-3 last:border-b-0"
               >
                 <div className="shrink-0 pt-1">
                   <LabelChip label={a.label} />

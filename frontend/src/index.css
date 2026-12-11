@@ -4,48 +4,61 @@
   --font-family-sans: "Space Grotesk", system-ui, -apple-system, sans-serif;
   --font-family-mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
 
-  --color-ink: #16130e;
-  --color-bone: #f3ede4;
-  --color-ash: #8b8376;
-  --color-coal: #221d17;
-  --color-card: #221d17;
-  --color-sidebar: #1a1612;
+  --color-ink: #F4F1EA;
+  --color-text-muted: rgba(244,241,234,0.78);
+  --color-text-accent: #F7B980;
+  --color-lime: #A8E6CF;
+  --radius-pill: 999px;
+  --radius-card: 20px;
+  --color-background: #0B1220;
+  --color-text: #F4F1EA;
+  --color-border: rgba(255,255,255,0.12);
 
-  --color-signal: #ffb454;
-  --color-acid: #d6ff3e;
-
-  --color-primary: #ffb454;
+  --color-primary: #F7B980;
   --color-primary-foreground: #161009;
-  --color-secondary: #2b261d;
-  --color-secondary-foreground: #f3ede4;
-  --color-accent: #3a3226;
-  --color-accent-foreground: #f3ede4;
-  --color-muted: #2b261d;
-  --color-muted-foreground: #8b8376;
-  --color-background: #16130e;
-  --color-foreground: #f3ede4;
-  --color-popover: #221d17;
-  --color-popover-foreground: #f3ede4;
-  --color-border: #000000;
-  --color-input: #2b261d;
-  --color-ring: #ffb454;
+  --color-secondary: #2B261D;
+  --color-secondary-foreground: #F3EDE4;
+  --color-accent: #3A3226;
+  --color-accent-foreground: #F3EDE4;
+  --color-muted: #2B261D;
+  --color-muted-foreground: #8B8376;
+  --color-background: #0B1220;
+  --color-foreground: #F4F1EA;
+  --color-popover: #221D17;
+  --color-popover-foreground: #F4F1EA;
+  --color-border: rgba(255,255,255,0.12);
+  --color-input: #2B261D;
+  --color-ring: #F7B980;
 
-  --color-card-foreground: #f3ede4;
+  --color-card-foreground: #F3EDE4;
 
-  --color-destructive: #ff5a5a;
-  --color-destructive-foreground: #ffffff;
+  --color-destructive: #FF5A5A;
+  --color-destructive-foreground: #FFFFFF;
 
   --spacing: 0.25rem;
 }
 
+/* Background layer */
+.app-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-image: url('/bg/dusk.webp');
+  background-size: cover;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+}
+
+/* Neutralize base */
 * {
   border-color: var(--color-border);
 }
 
 html,
 body {
-  background-color: var(--color-ink);
-  color: var(--color-bone);
+  background-color: var(--color-background);
+  color: var(--color-text);
+  overflow-x: hidden;
 }
 
 body {
@@ -54,6 +67,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Scrollbar */
 .tnum {
   font-family: var(--font-family-mono);
   font-variant-numeric: tabular-nums;
@@ -64,44 +78,376 @@ body {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: var(--color-ash);
+  color: var(--color-text-muted);
 }
 
-.neo-panel {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border) transparent;
-}
-
-.neo-panel::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.neo-panel::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.neo-panel::-webkit-scrollbar-thumb {
-  background-color: var(--color-border);
-  border-radius: 6px;
-}
-
-/* Focus ring that matches the neobrutal palette even without dark mode toggling on. */
+/* Focus ring */
 :focus-visible {
   outline: 2px solid var(--color-ring);
   outline-offset: 2px;
 }
 
-/* Sonner toast styling tuned for the dark neobrutal palette. */
-.toast {
-  border-radius: 12px;
-  border: 2px solid var(--color-border);
-  box-shadow: 4px 4px 0 0 rgba(0, 0, 0, 0.55);
+/* Custom background with image or fallback gradient */
+.bg-dusk {
+  background-image: url('/bg/dusk.webp');
+  background-attachment: fixed;
+  background-size: cover;
+  background-position: bottom right;
 }
 
-.toast memset {
-  background-color: var(--color-coal);
-  color: var(--color-bone);
+.app-bg::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(11,18,32,0.45) 0%, rgba(11,18,32,0.10) 45%, rgba(11,18,32,0.40) 100%);
+  opacity: 1;
+  pointer-events: none;
+}
+
+/* Film grain data URI */
+.grain-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.05'/%3E%3C/svg%3E");
+}
+
+/* Glass class - liquid glass */
+.glass {
+  position: relative;
+  isolation: isolate;
+  background: rgba(255,255,255,0.06);
+  backdrop-filter: blur(8px) saturate(180%) brightness(1.08);
+  -webkit-backdrop-filter: blur(8px) saturate(180%) brightness(1.08);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.5),
+    inset 0 -1px 1px rgba(255,255,255,0.15),
+    inset 0 0 24px rgba(255,255,255,0.06),
+    0 8px 32px rgba(0,0,0,0.25);
+}
+
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: exclude;
+  mask-composite: exclude;
+}
+
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 80% at 15% 0%, rgba(255,255,255,0.2), transparent 55%);
+}
+
+/* Frosted class - calm frosted */
+.frosted {
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.18);
+  box-shadow: 0 20px 60px rgba(0,0,0,0.30),
+    inset 0 1px 0 rgba(255,255,255,0.15);
+}
+
+/* Neutralize hard shadows - replace 4px 4px 0 with var(--color-border) shadows */
+.shadow-hard {
+  box-shadow: none !important;
+}
+
+/* Replace thick borders (border-2 border-black) with 1px rgba */
+.border-soft {
+  border-width: 1px;
+  border-color: var(--color-border);
+}
+
+/* Replace uppercase mono with sentence case, smaller, 60-70% opacity */
+.uppercase-mono {
+  text-transform: none !important;
+  font-weight: normal !important;
+  font-size: 0.75rem !important;
+  color: color-mix(in srgb, var(--color-text) 60%, var(--color-text-muted)) !important;
+  letter-spacing: 0.05em !important;
+}
+
+/* Neutralize pastel and lime fills - use transparent or rgba surfaces */
+.fill-pastel,
+.fill-lime {
+  background: transparent !important;
+  background: rgba(255,255,255,0.06) !important;
+}
+
+/* Remove border-2 border-black from panels */
+.panel-soft {
+  border: 1px solid var(--color-border) !important;
+}
+
+/* Toast styling adjusted for new palette */
+.toast {
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  box-shadow: none;
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+.toast melted {
+  background: var(--color-background);
+  color: var(--color-text);
   border: none;
   box-shadow: none;
+}
+
+/* Replace border-2 border-black on buttons with soft borders */
+.btn-soft {
+  border: 1px solid var(--color-border) !important;
+  background: transparent !important;
+  color: var(--color-text) !important;
+}
+
+/* Uppercase tracking wide -> normal tracking */
+.tracking-wide {
+  tracking: 0.05em !important;
+}
+
+/* ---- Dock refraction (Chromium only) ---- */
+/* SVG filter added in index.html */
+@supports (backdrop-filter: url(#glass-distortion)) {
+  .dock-pill {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .dock-refract {
+    backdrop-filter: url(#glass-distortion) blur(8px) saturate(180%) brightness(1.08);
+  }
+}
+
+/* Inside the pill, the first child gets the refraction filter */
+.dock-refract {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* ---- Start camera amber rim animation ---- */
+
+/* Animation keyframes */
+@keyframes edge-rotate {
+  from { --edge-angle: 0deg; }
+  to { --edge-angle: 360deg; }
+}
+
+/* CSS custom property for angle */
+@property --edge-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+/* Start camera button base */
+.start-camera {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.08);
+  color: color-mix(in srgb, var(--color-text) 80%, var(--color-text-muted));
+  font-size: 0.75rem;
+  font-weight: 600;
+  transition: box-shadow 300ms ease;
+  border: 1px solid var(--color-border);
+}
+
+/* Hover state */
+.start-camera:hover {
+  box-shadow: 0 0 34px rgba(247,185,128,0.35),
+    inset 0 0 14px rgba(247,185,128,0.10);
+}
+
+/* Hover: rim speeds up */
+.start-camera:hover::before {
+  animation: edge-rotate 4s linear infinite;
+}
+
+/* Focus-visible state */
+.start-camera:focus-visible {
+  box-shadow: 0 0 24px rgba(247,185,128,0.22),
+    inset 0 0 14px rgba(247,185,128,0.10),
+    0 0 0 4px rgba(247,185,128,0.25);
+}
+
+/* Focus-visible with fast rim */
+.start-camera:focus-visible::before {
+  animation: edge-rotate 6s linear infinite;
+}
+
+/* Reduced motion */
+.start-camera.reduced-motion {
+  animation: none;
+}
+
+.start-camera.reduced-motion::before {
+  background: conic-gradient(from var(--edge-angle, 0deg),
+    rgba(247,185,128,0.15),
+    rgba(247,185,128,0.95) 12%,
+    rgba(247,185,128,0.15) 30%,
+    rgba(247,185,128,0.15) 100%);
+}
+
+/* Fallback for browsers without @property support */
+@supports not ((animation-name: none) and (0)) {
+  .start-camera::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--edge-angle, 0deg),
+      rgba(247,185,128,0.15),
+      rgba(247,185,128,0.95) 12%,
+      rgba(247,185,128,0.15) 30%,
+      rgba(247,185,128,0.15) 100%
+    );
+  }
+}
+
+/* ---- Load motion (blur-fade-up stagger) ---- */
+
+/* When body has .loaded class, animate children */
+.loaded * {
+  animation: blur-fade-up 600ms ease-out forwards;
+  animation-play-state: running;
+}
+
+/* Scroll-linked elements own their inline opacity/transform; do not pin them */
+.loaded .max-w-2xl,
+.loaded .compact-search,
+.loaded .section-reveal {
+  animation-fill-mode: none;
+}
+
+.loaded .ebrower {
+  animation-delay: 0ms;
+}
+
+.loaded h1 {
+  animation-delay: 80ms;
+}
+
+.loaded p {
+  animation-delay: 160ms;
+}
+
+.loaded .frosted {
+  animation-delay: 240ms;
+}
+
+.loaded .start-camera {
+  animation-delay: 320ms;
+}
+
+@keyframes blur-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px) blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loaded * {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* ---- Start camera amber rim animation repeat ---- */
+@keyframes edge-rotate {
+  from { --edge-angle: 0deg; }
+  to { --edge-angle: 360deg; }
+}
+
+@property --edge-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.start-camera {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.08);
+  color: color-mix(in srgb, var(--color-text) 80%, var(--color-text-muted));
+  font-size: 0.75rem;
+  font-weight: 600;
+  transition: box-shadow 300ms ease;
+  border: 1px solid var(--color-border);
+}
+
+.start-camera:hover {
+  box-shadow: 0 0 34px rgba(247,185,128,0.35),
+    inset 0 0 14px rgba(247,185,128,0.10);
+}
+
+.start-camera:hover::before {
+  animation: edge-rotate 4s linear infinite;
+}
+
+.start-camera:focus-visible {
+  box-shadow: 0 0 24px rgba(247,185,128,0.22),
+    inset 0 0 14px rgba(247,185,128,0.10),
+    0 0 0 4px rgba(247,185,128,0.25);
+}
+
+.start-camera:focus-visible::before {
+  animation: edge-rotate 6s linear infinite;
+}
+
+.start-camera.reduced-motion {
+  animation: none;
+}
+
+.start-camera.reduced-motion::before {
+  background: conic-gradient(from var(--edge-angle, 0deg),
+    rgba(247,185,128,0.15),
+    rgba(247,185,128,0.95) 12%,
+    rgba(247,185,128,0.15) 30%,
+    rgba(247,185,128,0.15) 100%);
+}
+
+@supports not ((animation-name: none) and (0)) {
+  .start-camera::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--edge-angle, 0deg),
+      rgba(247,185,128,0.15),
+      rgba(247,185,128,0.95) 12%,
+      rgba(247,185,128,0.15) 30%,
+      rgba(247,185,128,0.15) 100%
+    );
+  }
 }

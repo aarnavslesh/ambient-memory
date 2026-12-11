@@ -35,7 +35,7 @@ export function Catalog() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <div className="flex flex-1 items-center gap-2 border-2 border-black bg-coal px-3 py-2">
+        <div className="flex flex-1 items-center gap-2 border-soft bg-coal px-3 py-2">
           <Search className="shrink-0 text-ash" size={16} />
           <input
             type="search"
@@ -55,7 +55,7 @@ export function Catalog() {
         </div>
       ) : error ? (
         <Panel title="Catalog" icon={<Boxes />}>
-          <div className="flex items-center gap-3 rounded-lg border-2 border-black bg-coal p-4 text-sm text-ash">
+          <div className="flex items-center gap-3 rounded-lg border-soft bg-coal p-4 text-sm text-[color:var(--text)]">
             <span className="font-semibold text-bone">Could not load catalog.</span>
             <span className="text-ash/80">
               {error.message}
@@ -88,7 +88,7 @@ export function Catalog() {
                     <DetectionRow key={d.id} d={d} />
                   ))}
                   {grouped[label].length > 40 && (
-                    <div className="px-4 py-1.5 text-center text-[11px] font-semibold uppercase tracking-wide text-ash">
+                    <div className="px-4 py-1.5 text-center text-[11px] text-[color:var(--text)]">
                       +{grouped[label].length - 40} more
                     </div>
                   )}
