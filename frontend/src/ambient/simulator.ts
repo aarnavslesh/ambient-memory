@@ -541,6 +541,7 @@ export const simApi: Backend = {
   createZone: async (zone) => simulator.createZone(zone),
   deleteZone: async (name) => simulator.deleteZone(name),
   hotzones: async (label, useAppearances) => simulator.hotzones(label, useAppearances),
+  latestImages: async () => ({}),
   activeNow: async () => simulator.activeNow(),
   roomHotzone: async (label, currentRoom, useAppearances) => simulator.roomHotzone(label, currentRoom, useAppearances),
   rooms: async () => simulator.rooms(),

@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS detections (
     y2            INTEGER,
     timestamp     TEXT NOT NULL,          -- YYYY-MM-DD HH:MM:SS (UTC)
     frame_width   INTEGER,                -- webcam frame size
-    frame_height  INTEGER
+    frame_height  INTEGER,
+    image_path    TEXT                    -- relative path: 'snapshots/label_YYYYMMDD_HHMMSS.jpg'
 );
 
 -- One row per object "visit": a stability track from the detector.
@@ -81,9 +82,11 @@ CREATE TABLE IF NOT EXISTS sighting_corrections (
     PRIMARY KEY (kind, target_id)
 );
 
-CREATE VIEW IF NOT EXISTS effective_detections AS
+DROP VIEW IF EXISTS effective_detections;
+CREATE VIEW effective_detections AS
 SELECT d.id, COALESCE(c.label, d.label) AS label, d.confidence,
        d.x1, d.y1, d.x2, d.y2, d.timestamp, d.frame_width, d.frame_height,
+       d.image_path,
        d.label AS original_label, c.zone AS corrected_zone,
        c.target_id IS NOT NULL AS corrected
 FROM detections d LEFT JOIN sighting_corrections c
@@ -394,7 +397,7 @@ def create_database():
         conn.close()
 
 
-def log_detection(label, confidence, bbox, frame_shape, timestamp=None):
+def log_detection(label, confidence, bbox, frame_shape, timestamp=None, frame=None):
     """Insert one detection row.
 
     Args:
@@ -403,6 +406,7 @@ def log_detection(label, confidence, bbox, frame_shape, timestamp=None):
         bbox:        bounding box as (x1, y1, x2, y2)
         frame_shape: cv2-style frame size (height, width, ...)
         timestamp:   optional "YYYY-MM-DD HH:MM:SS" (defaults to now, UTC)
+        frame:       optional cv2 frame to save as JPEG snapshot
     """
     create_database()
     x1, y1, x2, y2 = bbox
@@ -412,12 +416,27 @@ def log_detection(label, confidence, bbox, frame_shape, timestamp=None):
 
     conn = get_connection()
     try:
+        # Derive a filename from label + timestamp to avoid collisions
+        import datetime as dt_module
+        ts_dt = dt_module.datetime.strptime(ts, "%Y-%m-%d %H:%M:%S")
+        fname = f'{label.lower()}_{ts_dt.strftime("%Y%m%d_%H%M%S")}.jpg'
+        image_rel = f"snapshots/{fname}"
+
+        # Save JPEG frame if provided (absolute path, so cwd does not matter)
+        if frame is not None:
+            import cv2
+            h, w = int(frame_shape[0]), int(frame_shape[1])
+            small_frame = cv2.resize(frame, (w, h)) if frame.shape[1] != w or frame.shape[0] != h else frame
+            snap_abs = os.path.join(os.path.dirname(os.path.abspath(__file__)), image_rel)
+            os.makedirs(os.path.dirname(snap_abs), exist_ok=True)
+            cv2.imwrite(snap_abs, small_frame)
+
         conn.execute(
             """INSERT INTO detections
-               (label, confidence, x1, y1, x2, y2, timestamp, frame_width, frame_height)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               (label, confidence, x1, y1, x2, y2, timestamp, frame_width, frame_height, image_path)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (label, float(confidence), int(x1), int(y1), int(x2), int(y2),
-             ts, frame_width, frame_height),
+             ts, frame_width, frame_height, image_rel),
         )
         conn.commit()
     finally:
@@ -509,6 +528,25 @@ def get_stats():
             "first_detection": first,
             "last_detection": last,
         }
+    finally:
+        conn.close()
+
+
+def get_latest_images():
+    """Newest saved photo path per label, for UI thumbnails."""
+    create_database()
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            """SELECT label, image_path FROM detections
+               WHERE image_path IS NOT NULL AND image_path <> ''
+               ORDER BY timestamp DESC, id DESC"""
+        ).fetchall()
+        out = {}
+        for label, path in rows:
+            if label not in out:
+                out[label] = path
+        return out
     finally:
         conn.close()
 

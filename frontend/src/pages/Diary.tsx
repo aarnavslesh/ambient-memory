@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { imageUrl } from "@/ambient/api";
 import { useBackend } from "@/ambient/use-backend";
 import { usePoll } from "@/hooks/use-poll";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,10 @@ export function Diary() {
     () => backend.appearances(query),
     3000,
     JSON.stringify(query),
+  );
+  const { data: latestImages } = usePoll<Record<string, string>>(
+    () => backend.latestImages(),
+    20_000,
   );
 
   return (
@@ -82,6 +87,14 @@ export function Diary() {
                 key={`${a.label}-${a.first_seen}-${a.last_seen}-${i}`}
                 className="flex items-start gap-4 border-soft/50 rounded-md bg-coal/60 px-4 py-3 last:border-b-0"
               >
+                {imageUrl(latestImages?.[a.label]) && (
+                  <img
+                    src={imageUrl(latestImages?.[a.label])}
+                    alt={`Latest view of ${a.label}`}
+                    loading="lazy"
+                    className="hidden h-16 w-24 shrink-0 rounded-md border-soft object-cover sm:block"
+                  />
+                )}
                 <div className="shrink-0 pt-1">
                   <LabelChip label={a.label} />
                 </div>

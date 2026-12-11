@@ -41,50 +41,47 @@ export function AppShell() {
     <div className="flex min-h-screen bg-transparent text-bone">
       <div className="app-bg" aria-hidden="true" />
       <div className="flex min-h-screen w-full flex-col pb-12">
-        {/* Header: transparent, no bar, padding 20px 32px */}
-        <header
-          className="sticky top-0 z-10 flex w-full items-center justify-between px-32 py-20 border-0 bg-transparent backdrop-blur-none"
-        >
-          <div className="flex items-center gap-3">
-            {/* Left: "Find" wordmark + tagline */}
-            <div className="flex items-center gap-2">
-              <Link
-                to="/"
-                className="flex items-center gap-2 hover:text-[var(--text-accent)] transition-colors"
-                aria-label="Ambient Memory — home"
-              >
-                <span className="text-lg font-bold text-[var(--text-accent)]">Find</span>
-              </Link>
-              <span className="text-[11px] text-[color:var(--text)] opacity-65 tracking-normal">
-                local · private · no cloud
-              </span>
-            </div>
+        {/* Header: transparent, no bar */}
+        <header className="sticky top-0 z-10 flex w-full items-center justify-between gap-4 px-32 py-20 border-0 bg-transparent backdrop-blur-none">
+          {/* Left: "Find" wordmark + tagline */}
+          <div className="flex items-center gap-3 min-w-0">
+            <Link
+              to="/"
+              className="text-lg font-bold leading-none text-[var(--text-accent)] hover:opacity-80 transition-opacity"
+              aria-label="Ambient Memory — home"
+            >
+              Find
+            </Link>
+            <span className="text-[11px] leading-none text-[var(--text-muted)] whitespace-nowrap">
+              local · private · no cloud
+            </span>
           </div>
 
           {/* Right: room status, export, clock, start camera */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             {/* Room status */}
-            <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.14em] text-ash">
-              <span>Room: <NavLink
+            <span className="text-[12px] leading-none text-[var(--text)] opacity-65 whitespace-nowrap">
+              Room:{" "}
+              <NavLink
                 to="/hotzones"
-                className="relative transition-colors hover:text-[var(--text-accent)]"
-              >{readCurrentRoom() ?? "not set"}</NavLink></span>
-            </div>
+                className="hover:text-[var(--text-accent)] transition-colors"
+              >
+                {readCurrentRoom() ?? "not set"}
+              </NavLink>
+            </span>
 
-            {/* Export source button - small frosted icon button with tooltip */}
+            {/* Export source: small frosted icon-only button with tooltip */}
             <button
               type="button"
-              className={cn(
-                "flex items-center justify-center gap-2 px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em] bg-transparent border-0 hover:bg-coal/20 transition-all",
-                "hidden lg:block"
-              )}
-              title="Download the frontend source as ambient-memory.zip"
+              className="flex size-8 items-center justify-center rounded-full border border-[rgba(255,255,255,0.22)] bg-[rgba(255,255,255,0.10)] text-[var(--text)] backdrop-blur-xl saturate-150 transition-colors hover:bg-[rgba(255,255,255,0.16)]"
+              aria-label="Export source"
+              title="Export source"
             >
-              <Download className="size-3.5 shrink-0" /> Export source
+              <Download className="size-4 shrink-0" />
             </button>
 
             {/* Clock */}
-            <span className="tnum hidden font-mono text-[11px] text-ash sm:inline">
+            <span className="hidden tabular-nums text-[12px] leading-none text-[var(--text-muted)] sm:inline">
               {formatClock(new Date(now))}
             </span>
 
@@ -114,7 +111,7 @@ export function AppShell() {
           <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ash/55">
             <span>Runs entirely on this device. Nothing is uploaded.</span>
             <div className="flex items-center gap-3">
-              <span className="font-mono text-[12px]">api · 127.0.0.1:8000</span>
+              <span className="text-[12px]">api · 127.0.0.1:8000</span>
             </div>
           </div>
         </footer>

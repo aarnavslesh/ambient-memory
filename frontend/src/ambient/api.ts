@@ -19,6 +19,13 @@ import type {
 /** Local detector API — FastAPI, CORS open, no auth (localhost only). */
 export const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
 
+/** Turn a stored image_path ("snapshots/x.jpg") into a URL the browser can load. */
+export function imageUrl(path: string | null | undefined): string | undefined {
+  if (!path) return undefined;
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${API_BASE}/${path.replace(/^\/+/, "")}`;
+}
+
 /** Detector frame the backend stores zone coordinates against (pixels). */
 const FRAME_W = 1280;
 const FRAME_H = 720;
@@ -120,6 +127,7 @@ export function normalizeDetection(raw: unknown): Detection {
     confidence: asNumber(d.confidence) ?? asNumber(d.score),
     timestamp: asString(d.timestamp) || asString(d.time) || asString(d.detected_at),
     zone: asStringOrNull(d.corrected_zone) ?? asStringOrNull(d.zone) ?? asStringOrNull(d.zone_name),
+    image_path: asStringOrNull(d.image_path),
     box,
   };
 }
@@ -277,6 +285,16 @@ export const liveApi: Backend = {
     fetchJson<unknown>(`/hotzones${toQuery({ label, use_appearances: useAppearances })}`).then(
       (rows) => asArray(rows).map(normalizeHotzone),
     ),
+
+  latestImages: async () =>
+    fetchJson<unknown>("/latest-images").then((raw) => {
+      const m = (raw ?? {}) as Record<string, unknown>;
+      const out: Record<string, string> = {};
+      for (const [label, path] of Object.entries(m)) {
+        if (typeof path === "string" && path) out[label] = path;
+      }
+      return out;
+    }),
 
   activeNow: async () =>
     fetchJson<unknown>("/active-now").then((rows) => asArray(rows).map(normalizeActiveObject)),

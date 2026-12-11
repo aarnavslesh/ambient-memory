@@ -16,6 +16,7 @@ from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 import phase3_database as db
@@ -39,6 +40,11 @@ def _is_detector_running() -> bool:
         return False
 
 app = FastAPI(title="Ambient Memory API", version="0.1.1")
+
+# Serve saved detection snapshots so the browser can show them from image_path.
+SNAPSHOTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "snapshots")
+if os.path.isdir(SNAPSHOTS_DIR):
+    app.mount("/snapshots", StaticFiles(directory=SNAPSHOTS_DIR), name="snapshots")
 
 # Local dev: the frontend may run on any origin/port, so allow all. Tighten
 # this if the API ever leaves localhost.
@@ -86,6 +92,12 @@ def detections(limit: Annotated[int, Query(ge=1, le=500)] = 50, label: str | Non
     """Recent raw detections, newest first. Optional label substring + since."""
     rows = db.get_recent_detections(limit, label, since)
     return rows
+
+
+@app.get("/latest-images")
+def latest_images():
+    """Newest saved photo path per object label, for UI thumbnails."""
+    return db.get_latest_images()
 
 
 @app.get("/appearances")

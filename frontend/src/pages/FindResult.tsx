@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Eye, History, Search, SearchX } from "lucide-react";
+import { imageUrl } from "@/ambient/api";
 import { useBackend } from "@/ambient/use-backend";
 import type { Sighting } from "@/ambient/types";
 import { BoxFrame } from "@/components/find/BoxFrame";
@@ -24,6 +25,7 @@ function SearchView({ text, history }: { text: string; history: boolean }) {
   const [limit, setLimit] = useState(100);
   const now = useNow(15_000);
   const { data: zones, error: zoneError } = usePoll(() => backend.zones(), 30_000, source);
+  const { data: latestImages } = usePoll<Record<string, string>>(() => backend.latestImages(), 20_000, source);
   const parsed = useMemo(() => parseSearch(text, (zones ?? []).map((z) => z.name)), [text, zones]);
   const { data, loading, error } = usePoll(
     () => zones && !parsed.error ? backend.find({ ...parsed.query, limit }) : Promise.resolve({ sightings: [], has_more: false }),
@@ -67,7 +69,16 @@ function SearchView({ text, history }: { text: string; history: boolean }) {
         {!history && <div className="grid gap-4 md:grid-cols-2">
           {[...latestByLabel.values()].map((s) => <Panel key={`${source}:${s.label}`} title={s.label} icon={<Eye />}>
             <div className="space-y-3">
-              <BoxFrame zones={zones ?? []} box={s.box} highlightZone={s.zone} ariaLabel={`${s.label}: ${s.zone}`} />
+              {imageUrl(latestImages?.[s.label]) ? (
+                <img
+                  src={imageUrl(latestImages?.[s.label])}
+                  alt={`Latest view of ${s.label}`}
+                  loading="lazy"
+                  className="aspect-video w-full rounded-md border-soft object-cover"
+                />
+              ) : (
+                <BoxFrame zones={zones ?? []} box={s.box} highlightZone={s.zone} ariaLabel={`${s.label}: ${s.zone}`} />
+              )}
               <p className="text-xl font-bold">{s.zone}</p>
               <p className="text-sm text-ash">
                 {parsed.dateLabel ? "Recorded" : "Last recorded"} {relTime(s.timestamp, now)}
@@ -85,9 +96,19 @@ function SearchView({ text, history }: { text: string; history: boolean }) {
           <p className="my-3 text-xs text-ash">Recorded detections and the latest measured position of each visit. Positions between observations are not inferred.</p>
           <div className="divide-y-2 divide-black/50">
             {rows.map((s) => <div key={`${source}:${s.kind}:${s.id}`} className="flex flex-wrap items-center justify-between gap-3 py-4">
-              <div className="space-y-1">
+              <div className="flex items-center gap-3">
+                {imageUrl(latestImages?.[s.label]) && (
+                  <img
+                    src={imageUrl(latestImages?.[s.label])}
+                    alt=""
+                    loading="lazy"
+                    className="hidden h-12 w-20 shrink-0 rounded border-soft object-cover sm:block"
+                  />
+                )}
+                <div className="space-y-1">
                 <p className="font-semibold">{s.label} · {s.zone}</p>
                 <p className="text-xs text-ash">{formatDateTime(s.timestamp)} · {s.kind === "appearance" ? "latest visit position" : "detection"}{s.corrected ? " · corrected" : ""}</p>
+                </div>
               </div>
               <SightingActions sighting={s} zones={zones ?? []} onChange={refresh} />
             </div>)}

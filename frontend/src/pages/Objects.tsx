@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { Boxes, Search, MapPin } from "lucide-react";
 
+import { imageUrl } from "@/ambient/api";
 import { useBackend } from "@/ambient/use-backend";
 import type { Hotzone } from "@/ambient/types";
 import { BoxFrame } from "@/components/find/BoxFrame";
@@ -26,6 +27,7 @@ export function Objects() {
 
   const { data: hotzones, loading, error } = usePoll<Hotzone[]>(() => backend.hotzones(), 8_000);
   const { data: zones } = usePoll(() => backend.zones(), 30_000);
+  const { data: latestImages } = usePoll<Record<string, string>>(() => backend.latestImages(), 20_000);
 
   const cards = useMemo<ObjectCard[]>(() => {
     const byLabel = new Map<string, ObjectCard>();
@@ -89,7 +91,9 @@ export function Objects() {
         </Panel>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {cards.map((card) => (
+          {cards.map((card) => {
+            const photo = imageUrl(latestImages?.[card.label]);
+            return (
             <button
               key={card.label}
               type="button"
@@ -102,14 +106,23 @@ export function Objects() {
                 </span>
                 <span className="tnum shrink-0 text-[11px] text-ash">{card.visits}×</span>
               </div>
-              <BoxFrame
-                zones={zones ?? []}
-                box={card.typicalBox
-                  ? { x1: card.typicalBox[0], y1: card.typicalBox[1], x2: card.typicalBox[2], y2: card.typicalBox[3], frame_w: 1280, frame_h: 720 }
-                  : null}
-                highlightZone={card.zone}
-                ariaLabel={`Where ${card.label} is usually seen`}
-              />
+              {photo ? (
+                <img
+                  src={photo}
+                  alt={`Latest view of ${card.label}`}
+                  loading="lazy"
+                  className="aspect-video w-full rounded-md border-soft object-cover"
+                />
+              ) : (
+                <BoxFrame
+                  zones={zones ?? []}
+                  box={card.typicalBox
+                    ? { x1: card.typicalBox[0], y1: card.typicalBox[1], x2: card.typicalBox[2], y2: card.typicalBox[3], frame_w: 1280, frame_h: 720 }
+                    : null}
+                  highlightZone={card.zone}
+                  ariaLabel={`Where ${card.label} is usually seen`}
+                />
+              )}
               <div className="flex items-center gap-2 text-xs text-bone">
                 <MapPin className="size-3.5 shrink-0 text-acid" />
                 <span className="truncate">{card.zone}</span>
@@ -119,7 +132,8 @@ export function Objects() {
                 {card.avgConf != null ? ` · ${Math.round(card.avgConf * 100)}% avg confidence` : ""}
               </p>
             </button>
-          ))}
+          );
+          })}
         </div>
       )}
     </div>

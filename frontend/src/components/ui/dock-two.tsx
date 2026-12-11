@@ -44,7 +44,7 @@ export function Dock() {
     >
       <motion.div
         className="relative flex items-center gap-0.5 p-1.5 sm:gap-1 sm:p-2 rounded-full dock-pill glass"
-        animate={reducedMotion ? false : { y: [-1.5, 1.5, -1.5] }}
+        animate={reducedMotion ? false : { y: [-1.5, 1.5, -1.5]}}
         transition={{
           duration: 5,
           repeat: Infinity,
@@ -65,17 +65,12 @@ export function Dock() {
             onClick={() => {
               window.location.href = item.to;
             }}
-            style={{
-              WebkitTapHighlightColor: "transparent",
-            }}
+            style={{ WebkitTapHighlightColor: "transparent" }}
             whileHover={{ y: -2 }}
             whileTap={{ scale: 0.96 }}
             transition={{ duration: 0.2 }}
           >
-            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 dock-tooltip text-xs rounded-lg bg-rgba(18,24,36,0.85) border border-rgba(255,255,255,0.12) whitespace-nowrap pointer-events-none opacity-0 transition-opacity-150">
-              {item.label}
-            </span>
-            <item.icon className="w-5 h-5" />
+            <item.icon className="w-5 h-5 mx-auto" />
           </motion.button>
         ))}
 

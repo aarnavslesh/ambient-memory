@@ -247,7 +247,7 @@ def update_smoothing(found):
     return list(shown.values())
 
 
-def log_confirmed(dets, frame_shape):
+def log_confirmed(dets, frame_shape, frame=None):
     """Phase 3: write the confirmed detection set to memory.db.
 
     Fired only when the confirmed label set CHANGES (appearance, label swap,
@@ -260,7 +260,7 @@ def log_confirmed(dets, frame_shape):
     try:
         import phase3_database as db
         for x1, y1, x2, y2, label, conf in dets:
-            db.log_detection(label, conf, (x1, y1, x2, y2), frame_shape)
+            db.log_detection(label, conf, (x1, y1, x2, y2), frame_shape, frame=frame)
     except Exception as e:
         print(f"[db] log error: {e}")
 
@@ -335,7 +335,7 @@ def run_scan(frame):
         if current:
             summary = ", ".join(f"{label} ({conf:.0%})" for *_, label, conf in shown)
             print(f"[{time.strftime('%H:%M:%S')}] Detected: {summary}")
-            log_confirmed(shown, frame.shape)
+            log_confirmed(shown, frame.shape, frame=frame)
         else:
             print(f"[{time.strftime('%H:%M:%S')}] Nothing in watchlist")
 

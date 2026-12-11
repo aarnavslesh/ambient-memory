@@ -32,6 +32,8 @@ export interface Detection {
   /** UTC string, "YYYY-MM-DD HH:mm:ss". */
   timestamp: string;
   zone: string | null;
+  /** Saved photo path relative to the API root, e.g. "snapshots/phone_x.jpg". */
+  image_path?: string | null;
   /** Present when the backend row carried coordinates; the sim omits it. */
   box?: Bbox;
 }
@@ -164,6 +166,8 @@ export interface Backend {
   createZone(zone: Zone): Promise<void>;
   deleteZone(name: string): Promise<void>;
   hotzones(label?: string, useAppearances?: boolean): Promise<Hotzone[]>;
+  /** Newest saved photo path per label. Empty when the source has no photos. */
+  latestImages(): Promise<Record<string, string>>;
   activeNow(): Promise<ActiveObject[]>;
   roomHotzone(label: string, currentRoom?: string | null, useAppearances?: boolean): Promise<RoomHotzone | null>;
   rooms(): Promise<RoomsResponse>;
