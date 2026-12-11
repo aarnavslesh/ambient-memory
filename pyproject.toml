@@ -1,0 +1,15 @@
+# Prevent Vercel from auto-detecting Python/FastAPI.
+# This project deploys ONLY the React frontend (frontend/) to Vercel.
+# The Python API (phase4_api.py) runs locally on the dev machine
+# and needs webcam + local SQLite — it cannot run on Vercel serverless.
+
+[project]
+name = "ambient-memory-frontend-only"
+version = "0.1.0"
+description = "Frontend-only deployment marker for Vercel"
+
+[tool.vercel]
+# Explicitly tell Vercel this is NOT a Python deployment.
+# The framework is handled by vercel.json (NPM build of frontend/).
+buildCommand = "cd frontend && npm install && npm run build"
+outputDirectory = "frontend/dist"
