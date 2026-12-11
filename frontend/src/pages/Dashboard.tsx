@@ -21,6 +21,37 @@ export function Dashboard() {
 
   return (
     <div className="space-y-6">
+      <div className="panel stat-strip" role="region" aria-label="Statistics">
+        <div className="stat-cell">
+          <p className="eyebrow">Total detections</p>
+          <p className="tnum" data-value={stats?.total_detections ?? 0}>
+            {stats?.total_detections ?? 0}
+          </p>
+          <p className="mt-2 text-xs font-medium text-ash">all time</p>
+        </div>
+        <div className="stat-cell">
+          <p className="eyebrow">Unique objects</p>
+          <p className="tnum" data-value={stats?.unique_objects ?? 0}>
+            {stats?.unique_objects ?? 0}
+          </p>
+          <p className="mt-2 text-xs font-medium text-ash">distinct labels</p>
+        </div>
+        <div className="stat-cell">
+          <p className="eyebrow">Most frequent</p>
+          <p className="tnum" data-value={stats?.most_frequent ?? 0}>
+            {stats?.most_frequent ?? 0}
+          </p>
+          <p className="mt-2 text-xs font-medium text-ash">detections</p>
+        </div>
+        <div className="stat-cell">
+          <p className="eyebrow">Active now</p>
+          <p className="tnum" data-value={activeCount}>
+            {activeCount}
+          </p>
+          <p className="mt-2 text-xs font-medium text-ash">in view right now</p>
+        </div>
+      </div>
+
       <div className="page-head">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight text-[var(--text)]">
@@ -54,37 +85,6 @@ export function Dashboard() {
           />
         )}
       </Panel>
-
-      <div className="panel stat-strip" role="region" aria-label="Statistics">
-        <div className="stat-cell">
-          <p className="eyebrow">Total detections</p>
-          <p className="tnum" data-value={stats?.total_detections ?? 0}>
-            {stats?.total_detections ?? 0}
-          </p>
-          <p className="mt-2 text-xs font-medium text-ash">all time</p>
-        </div>
-        <div className="stat-cell">
-          <p className="eyebrow">Unique objects</p>
-          <p className="tnum" data-value={stats?.unique_objects ?? 0}>
-            {stats?.unique_objects ?? 0}
-          </p>
-          <p className="mt-2 text-xs font-medium text-ash">distinct labels</p>
-        </div>
-        <div className="stat-cell">
-          <p className="eyebrow">Most frequent</p>
-          <p className="tnum" data-value={stats?.most_frequent ?? 0}>
-            {stats?.most_frequent ?? 0}
-          </p>
-          <p className="mt-2 text-xs font-medium text-ash">detections</p>
-        </div>
-        <div className="stat-cell">
-          <p className="eyebrow">Active now</p>
-          <p className="tnum" data-value={activeCount}>
-            {activeCount}
-          </p>
-          <p className="mt-2 text-xs font-medium text-ash">in view right now</p>
-        </div>
-      </div>
     </div>
   );
 }
