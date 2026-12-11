@@ -16,27 +16,35 @@ export function Catalog() {
     3000,
   );
 
-    const filtered: Detection[] =
+      // Text filter: show only detections whose label matches
+  const filtered: Detection[] =
     detections && query.trim()
       ? detections.filter((d) =>
           d.label.toLowerCase().includes(query.toLowerCase()),
         )
       : detections ?? [];
-  const withPlace = filtered.filter((d) => d.zone && d.zone.trim().length > 0);
 
-  const confNum = confFilter
-    ? withPlace.filter((d) => {
-        const c = d.confidence;
-        if (c == null) return false;
-        return confFilter === "high"
-          ? c >= 0.7
-          : confFilter === "medium"
-          ? c >= 0.3 && c < 0.7
-          : c < 0.3;
-      })
-    : withPlace;
+  // Place filter: show only detections in the selected zone (empty = all)
+  const placeFiltered: Detection[] =
+    placeFilter.trim()
+      ? filtered.filter((d) => d.zone?.toLowerCase().includes(placeFilter.toLowerCase()))
+      : filtered;
 
-  const searchConf = confFilter ? confNum : filtered;
+  // Confidence filter: show only detections matching the selected confidence level
+  const confNum: Detection[] =
+    confFilter
+      ? placeFiltered.filter((d) => {
+          const c = d.confidence;
+          if (c == null) return false;
+          return confFilter === "high"
+            ? c >= 0.7
+            : confFilter === "medium"
+            ? c >= 0.3 && c < 0.7
+            : c < 0.3;
+        })
+      : placeFiltered;
+
+  const searchConf = confFilter ? confNum : placeFiltered;
 
   const grouped = searchConf.reduce<Record<string, Detection[]>>(
     (acc, d) => {
