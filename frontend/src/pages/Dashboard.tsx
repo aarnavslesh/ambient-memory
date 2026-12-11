@@ -28,6 +28,12 @@ export function Dashboard() {
 
   return (
     <div className="space-y-6">
+      <div className="page-head">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight text-[var(--text)]">Live</h1>
+          <p className="mt-2 text-[var(--text-muted)]">What the camera sees right now.</p>
+        </div>
+      </div>
 
       <div className="flex items-center gap-3">
         <StatusPill />
