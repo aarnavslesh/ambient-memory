@@ -56,6 +56,7 @@ export interface Zone {
   y: number;
   w: number;
   h: number;
+  photo_path?: string | null;
 }
 
 export interface DetectionQuery {

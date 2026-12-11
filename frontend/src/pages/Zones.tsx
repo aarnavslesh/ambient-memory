@@ -33,7 +33,6 @@ export function Zones() {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadSuccess, setUploadSuccess] = useState(false);
-  const [uploadPhoto, setUploadPhoto] = useState<File | null>(null);
   const [uploadingName, setUploadingName] = useState("");
 
   // Build per-zone summary data
@@ -147,26 +146,25 @@ export function Zones() {
   const now = useMemo(() => new Date(), [revision]);
 
   // Upload zone photo handler
-  const handleUploadPhoto = async () => {
-    if (!uploadPhoto) return;
+  const handleUploadPhoto = async (file: File) => {
     setUploading(true);
     setUploadError("");
     try {
       const formData = new FormData();
-      formData.append("file", uploadPhoto);
-      const res = await fetch("/zones/upload-photo", {
+      formData.append("file", file);
+      const res = await fetch(`${import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000"}/zones/upload-photo`, {
         method: "POST",
         body: formData,
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        setUploadError(err.detail || err.message || "Upload failed");
+        setUploadError((err as any).detail || (err as any).message || "Upload failed");
       } else {
         const data = await res.json();
+        const origName = (data as any).original_name;
         setUploadSuccess(true);
-        const nameStem = data.original_name.replace(/\.[^/.]+$/, "");
-        setUploadingName(nameStem ? nameStem : "new place");
-        setUploadPhoto(null);
+        setUploadingName(origName ? origName.replace(/\.[^/.]+$/, "") : "new place");
+        setRevision((v) => v + 1);
       }
     } catch (e) {
       setUploadError(e instanceof Error ? e.message : "Upload failed");
@@ -187,13 +185,37 @@ export function Zones() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setUploadPhoto(openFileDialog.click())}
+            onClick={() => {
+              const input = document.getElementById("zone-photo-upload") as HTMLInputElement | null;
+              if (input) input.click();
+            }}
             disabled={uploading}
             className="rounded-lg"
           >
             <Upload className="size-3.5 shrink-0" />
             Upload photo
           </Button>
+          <input
+            id="zone-photo-upload"
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) {
+                handleUploadPhoto(file);
+                setUploadError("");
+                setUploadSuccess(false);
+              }
+              e.target.value = "";
+            }}
+          />
+          {uploadError && (
+            <span role="alert" className="text-[10px] text-signal">{uploadError}</span>
+          )}
+          {uploadSuccess && uploadingName && (
+            <span className="text-[10px] text-acid">Uploaded {uploadingName}</span>
+          )}
           {uploading && (
             <span className="text-[10px] text-ash/80">Uploading…</span>
           )}
@@ -249,8 +271,8 @@ export function Zones() {
                   ? summary.mostSeen
                   : hot.slice(0, 3).map((h) => ({ label: h.label, count: h.sightings }));
 
-              // Use uploaded zone photo if available, otherwise fall back to newest detection image
-              const zonePhotoPath = zone.photo_path ?? summary?.newestPhoto;
+              // Use uploaded zone photo first, then the newest detection image.
+                             const zonePhotoPath = zone.photo_path ?? summary?.newestPhoto;
               const zonePhoto = zonePhotoPath ? imageUrl(zonePhotoPath) : null;
 
               const newestTime = summary?.newestTime ? relTime(summary.newestTime, now) : null;
@@ -418,16 +440,3 @@ export function Zones() {
   );
 }
 
-// Hidden file input for uploads
-const openFileDialog = (() => {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = "image/*";
-  input.style.display = "none";
-  document.body.appendChild(input);
-  return () => input.click();
-})();
-
-// Expose for JSX
-(window as any).openFileDialog = openFileDialog;
-(window as any).Zones = Zones;

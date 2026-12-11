@@ -14,7 +14,7 @@ import json
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -45,6 +45,11 @@ app = FastAPI(title="Ambient Memory API", version="0.1.1")
 SNAPSHOTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "snapshots")
 if os.path.isdir(SNAPSHOTS_DIR):
     app.mount("/snapshots", StaticFiles(directory=SNAPSHOTS_DIR), name="snapshots")
+
+# Serve user-uploaded zone photos.
+PHOTO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zone-photos")
+os.makedirs(PHOTO_DIR, exist_ok=True)
+app.mount("/zone-photos", StaticFiles(directory=PHOTO_DIR), name="zone-photos")
 
 # Local dev: the frontend may run on any origin/port, so allow all. Tighten
 # this if the API ever leaves localhost.
@@ -219,6 +224,28 @@ def remove_zone(name: str):
     return {"removed": name}
 
 
+@app.post("/zones/upload-photo")
+async def upload_zone_photo(file: UploadFile = File(...)):
+    """Upload a room photo. Creates a photo-only zone named after the file
+    (or updates that zone's photo). Returns the relative path."""
+    import secrets
+    ext = os.path.splitext(file.filename or "")[1].lower() or ".jpg"
+    if ext not in {".jpg", ".jpeg", ".png", ".webp", ".gif"}:
+        raise HTTPException(400, "Only image files are allowed")
+    token = secrets.token_hex(4)
+    stamp = int(time.time())
+    rel = f"zone-photos/{stamp}_{token}{ext}"
+    dest = os.path.join(PHOTO_DIR, os.path.basename(rel))
+    data = await file.read()
+    with open(dest, "wb") as f:
+        f.write(data)
+    # Derive a zone name from the original filename (without extension)
+    stem = os.path.splitext(os.path.basename(file.filename or "photo"))[0] or "photo"
+    db.add_zone(stem, None, photo_path=rel)
+    hz._zones_cache = None
+    return {"photo_path": rel, "original_name": file.filename}
+
+
 @app.get("/hotzones")
 def hotzones(label: str | None = None, use_appearances: bool = Query(True)):
     """Per-label heatzones: where each object is usually seen on the frame.
@@ -237,13 +264,14 @@ def hotzones(label: str | None = None, use_appearances: bool = Query(True)):
     zones = {z["name"]: z for z in db.get_zones()}
     for r in rows:
         z = zones.get(r["zone"]) if r["zone"] in zones else None
-        if z is not None:
+        if z is not None and z.get("nx1") is not None and z.get("nx2") is not None \
+           and z.get("ny1") is not None and z.get("ny2") is not None:
             r["zone_x"] = z["nx1"]
             r["zone_y"] = z["ny1"]
             r["zone_w"] = z["nx2"] - z["nx1"]
             r["zone_h"] = z["ny2"] - z["ny1"]
         else:
-            # Grid zone: map the named grid cell back to rough frame fractions.
+            # Grid zone or photo-only zone: map back to rough frame fractions.
             r["zone_x"], r["zone_y"], r["zone_w"], r["zone_h"] = _grid_zone_rect(r["zone"])
     return rows
 

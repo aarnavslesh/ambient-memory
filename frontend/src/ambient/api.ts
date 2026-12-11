@@ -161,6 +161,7 @@ export function normalizeAppearance(raw: unknown): Appearance {
 export function normalizeZone(raw: unknown): Zone {
   const z = (raw ?? {}) as Record<string, unknown>;
   const name = asString(z.name) || "zone";
+  const photoPath = asStringOrNull(z.photo_path);
   // FastAPI /zones returns stored rows as normalized rectangles
   // {nx1, ny1, nx2, ny2} (0..1 fractions). Convert them into the UI's
   // 640×480 camera space so previews draw where the detector sees them.
@@ -175,15 +176,18 @@ export function normalizeZone(raw: unknown): Zone {
       y: Math.round(ny1 * CAM_H),
       w: Math.max(0, Math.round((nx2 - nx1) * CAM_W)),
       h: Math.max(0, Math.round((ny2 - ny1) * CAM_H)),
+      photo_path: photoPath,
     };
   }
-  // Already in camera space ({x, y, w, h}) — pass through defensively.
+  // Already in camera space ({x, y, w, h}), photo-only zone (no coords), or both — pass through defensively.
+  // Photo-only zones have null nx1/ny1/nx2/ny2; normalize to 0,0,0,0 so the UI renders them cleanly.
   return {
     name,
     x: asNumber(z.x) ?? 0,
     y: asNumber(z.y) ?? 0,
     w: asNumber(z.w) ?? 0,
     h: asNumber(z.h) ?? 0,
+    photo_path: photoPath,
   };
 }
 

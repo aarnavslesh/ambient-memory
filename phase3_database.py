@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS zones (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT NOT NULL UNIQUE,
     nx1 REAL, ny1 REAL, nx2 REAL, ny2 REAL,
+    photo_path  TEXT,
     created_at  TEXT NOT NULL
 );
 
@@ -128,27 +129,46 @@ def _now():
 DEFAULT_FRAME_W, DEFAULT_FRAME_H = 1280, 720
 
 
-def add_zone(name, bbox, frame_shape=None):
+def add_zone(name, bbox, frame_shape=None, photo_path=None):
     """Save a named zone. bbox is (x1, y1, x2, y2) in pixels; it is stored
     normalized against frame_shape (or the default 1280x720). Re-adding an
-    existing name updates its rectangle."""
+    existing name updates its rectangle. Pass bbox=None for a photo-only
+    zone (no frame rectangle); photo_path is stored when given."""
     create_database()
-    x1, y1, x2, y2 = (int(v) for v in bbox)
-    w = frame_shape[1] if frame_shape else DEFAULT_FRAME_W
-    h = frame_shape[0] if frame_shape else DEFAULT_FRAME_H
-    nx1, ny1 = min(x1, x2) / w, min(y1, y2) / h
-    nx2, ny2 = max(x1, x2) / w, max(y1, y2) / h
+    if bbox is None:
+        nx1 = ny1 = nx2 = ny2 = None
+    else:
+        x1, y1, x2, y2 = (int(v) for v in bbox)
+        w = frame_shape[1] if frame_shape else DEFAULT_FRAME_W
+        h = frame_shape[0] if frame_shape else DEFAULT_FRAME_H
+        nx1, ny1 = min(x1, x2) / w, min(y1, y2) / h
+        nx2, ny2 = max(x1, x2) / w, max(y1, y2) / h
     conn = get_connection()
     try:
         conn.execute(
-            """INSERT INTO zones (name, nx1, ny1, nx2, ny2, created_at)
-               VALUES (?, ?, ?, ?, ?, ?)
+            """INSERT INTO zones (name, nx1, ny1, nx2, ny2, photo_path, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(name) DO UPDATE SET
-                 nx1 = excluded.nx1, ny1 = excluded.ny1,
-                 nx2 = excluded.nx2, ny2 = excluded.ny2""",
-            (name, nx1, ny1, nx2, ny2, _now()),
+                 nx1 = COALESCE(excluded.nx1, zones.nx1),
+                 ny1 = COALESCE(excluded.ny1, zones.ny1),
+                 nx2 = COALESCE(excluded.nx2, zones.nx2),
+                 ny2 = COALESCE(excluded.ny2, zones.ny2),
+                 photo_path = COALESCE(excluded.photo_path, zones.photo_path)""",
+            (name, nx1, ny1, nx2, ny2, photo_path, _now()),
         )
         conn.commit()
+    finally:
+        conn.close()
+
+
+def set_zone_photo(name, photo_path):
+    """Attach a photo to an existing zone. Returns True if the zone exists."""
+    create_database()
+    conn = get_connection()
+    try:
+        cur = conn.execute("UPDATE zones SET photo_path = ? WHERE name = ?", (photo_path, name))
+        conn.commit()
+        return cur.rowcount > 0
     finally:
         conn.close()
 
@@ -197,6 +217,9 @@ def zone_for_box(box, frame_shape=None, zones=None):
 
     best, best_area = None, None
     for z in (zones if zones is not None else get_zones()):
+        # Skip photo-only zones (no frame rectangle) — they have no bounds to compare against
+        if z["nx1"] is None or z["nx2"] is None or z["ny1"] is None or z["ny2"] is None:
+            continue
         if z["nx1"] <= fx <= z["nx2"] and z["ny1"] <= fy <= z["ny2"]:
             area = (z["nx2"] - z["nx1"]) * (z["ny2"] - z["ny1"])
             if best is None or area < best_area:
@@ -391,6 +414,10 @@ def create_database():
     conn = get_connection()
     try:
         conn.executescript(_SCHEMA)
+        # Migrate existing zones table: photo_path may be missing on older DBs.
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(zones)")}
+        if "photo_path" not in cols:
+            conn.execute("ALTER TABLE zones ADD COLUMN photo_path TEXT")
         conn.commit()
         _SCHEMA_READY = True
     finally:
@@ -658,7 +685,10 @@ if __name__ == "__main__":
             if not zs:
                 print("  (none — press 'z' in the detector window or use --add-zone)")
             for z in zs:
-                print(f"  {z['name']}: ({z['nx1']:.3f},{z['ny1']:.3f})-({z['nx2']:.3f},{z['ny2']:.3f})")
+                if z.get('nx1') is None:
+                    print(f"  {z['name']}: photo-only zone")
+                else:
+                    print(f"  {z['name']}: ({z['nx1']:.3f},{z['ny1']:.3f})-({z['nx2']:.3f},{z['ny2']:.3f})")
             print()
         if args.add_zone:
             name, x1, y1, x2, y2 = args.add_zone

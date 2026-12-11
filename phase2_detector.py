@@ -617,6 +617,9 @@ def draw_zones(frame):
     try:
         import phase3_database as db
         for z in db.get_zones():
+            # Skip photo-only zones (no frame rectangle)
+            if z.get("nx1") is None or z.get("nx2") is None:
+                continue
             x1, y1 = int(z["nx1"] * w), int(z["ny1"] * h)
             x2, y2 = int(z["nx2"] * w), int(z["ny2"] * h)
             cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 128, 0), 2)
